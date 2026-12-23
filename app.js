@@ -1,8 +1,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, collection, query, where, orderBy, limit, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, doc, collection, query, where, limit, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { ic, remplirIcones } from "./icons.js?v=1";
 import { vueProduits, initProduits } from "./produits.js?v=1";
+import { vueClients, initClients } from "./clients.js?v=1";
 
 window.__boutikpro = true;
 
@@ -55,7 +56,7 @@ const msgErr = c => ({
   "permission-denied": "Accès refusé : vérifie les règles de sécurité."
 }[c] || "Erreur : " + c);
 
-const ctx = { db, auth, $, esc, ic, fmt, get produits() { return produits; } };
+const ctx = { db, auth, $, esc, ic, fmt, get produits() { return produits; }, get clients() { return clients; } };
 
 /* ---------- Connexion / inscription ---------- */
 let mode = "login";
@@ -114,8 +115,9 @@ function dash() {
   }));
   const top = Object.values(m).sort((a, b) => b.ca - a.ca).slice(0, 5);
 
-  const cl = clients.slice(0, 4).map(c => {
-    const n = Math.max(0, Math.floor((Date.now() - new Date(c.creeLe)) / 864e5));
+  const rec = [...clients].sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe))).slice(0, 4);
+  const cl = rec.map(c => {
+    const n = Math.max(0, Math.floor((Date.now() - new Date(c.creeLe)) / 864e5)) || 0;
     return `<div class="row"><div class="av">${esc((c.nom || "?").slice(0, 2).toUpperCase())}</div><div class="in"><b>${esc(c.nom)}</b><small>Client depuis ${n} jour${n > 1 ? "s" : ""}</small></div><small>${esc(c.telephone || "")}</small></div>`;
   }).join("");
   const dt = dettes.slice(0, 4).map(v =>
@@ -160,7 +162,11 @@ function render() {
   const y = scrollY;
   $("un").textContent = boutique.proprietaire;
   $("ua").textContent = (boutique.proprietaire || "?").slice(0, 2).toUpperCase();
-  $("v").innerHTML = page === "dash" ? dash() : page === "params" ? params() : page === "produits" ? vueProduits(ctx) : bientot();
+  $("v").innerHTML = page === "dash" ? dash()
+    : page === "params" ? params()
+    : page === "produits" ? vueProduits(ctx)
+    : page === "clients" ? vueClients(ctx)
+    : bientot();
   document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === page));
   scrollTo(0, y);
 }
@@ -181,7 +187,7 @@ const A = {
     alert("Paramètres enregistrés.");
   }
 };
-Object.assign(A, initProduits(ctx));
+Object.assign(A, initProduits(ctx), initClients(ctx));
 
 document.addEventListener("click", async e => {
   if (e.target.id === "sheet") { $("sheet").classList.add("hide"); return; }
@@ -203,7 +209,7 @@ function start(uid) {
     onSnapshot(collection(base, "produits"), s => { produits = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(query(collection(base, "ventes"), where("jour", ">=", since)), s => { ventes = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(query(collection(base, "depenses"), where("jour", ">=", since)), s => { depenses = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
-    onSnapshot(query(collection(base, "clients"), orderBy("creeLe", "desc"), limit(5)), s => { clients = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
+    onSnapshot(collection(base, "clients"), s => { clients = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(query(collection(base, "ventes"), where("reste", ">", 0), limit(5)), s => { dettes = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err)
   ];
 }
