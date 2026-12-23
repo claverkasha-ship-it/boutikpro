@@ -4,6 +4,7 @@ import { getFirestore, doc, collection, query, where, limit, onSnapshot, setDoc,
 import { ic, remplirIcones } from "./icons.js?v=1";
 import { vueProduits, initProduits } from "./produits.js?v=1";
 import { vueClients, initClients } from "./clients.js?v=1";
+import { vuePOS, vueVentes, initPOS } from "./pos.js?v=1";
 
 window.__boutikpro = true;
 
@@ -56,7 +57,12 @@ const msgErr = c => ({
   "permission-denied": "Accès refusé : vérifie les règles de sécurité."
 }[c] || "Erreur : " + c);
 
-const ctx = { db, auth, $, esc, ic, fmt, get produits() { return produits; }, get clients() { return clients; } };
+const ctx = {
+  db, auth, $, esc, ic, fmt, jour,
+  get produits() { return produits; },
+  get clients() { return clients; },
+  get ventes() { return ventes; }
+};
 
 /* ---------- Connexion / inscription ---------- */
 let mode = "login";
@@ -166,6 +172,8 @@ function render() {
     : page === "params" ? params()
     : page === "produits" ? vueProduits(ctx)
     : page === "clients" ? vueClients(ctx)
+    : page === "ventes" ? vueVentes(ctx)
+    : page === "pos" ? vuePOS(ctx)
     : bientot();
   document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === page));
   scrollTo(0, y);
@@ -187,7 +195,7 @@ const A = {
     alert("Paramètres enregistrés.");
   }
 };
-Object.assign(A, initProduits(ctx), initClients(ctx));
+Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx));
 
 document.addEventListener("click", async e => {
   if (e.target.id === "sheet") { $("sheet").classList.add("hide"); return; }
