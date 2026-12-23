@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a1020">
+<title>Boutikpro</title>
+<style>
+:root{--bg:#0a1020;--card:#0f1a30;--line:#1c2b4a;--t:#e8eefc;--m:#8fa1c4;--a:#1fa2ff;--g:#22d3b0;--o:#f5a524;--p:#7c5cff;--r:#ff5d73}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--t)}
+.hide{display:none!important}
+small{color:var(--m);font-size:12px}
+label{display:block;font-size:13px;color:var(--m);margin-top:10px}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;margin:5px 0;font-size:16px;background:#0a1428;color:var(--t)}
+input:focus,select:focus{outline:2px solid var(--a);border-color:transparent}
+.btn{width:100%;border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--a),var(--g));margin-top:12px}
+#auth{min-height:100vh;display:grid;place-items:center;padding:16px;background:radial-gradient(circle at 20% 0%,#12305a,var(--bg) 60%)}
+.ac{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.brand b{font-size:20px;display:block}
+.lg{width:46px;height:46px;border-radius:13px;background:linear-gradient(135deg,var(--a),var(--g));display:grid;place-items:center;font-size:22px;flex:none}
+.tabs{display:flex;background:#0a1428;border-radius:10px;padding:4px;gap:4px}
+.tabs button{flex:1;border:0;background:none;color:var(--m);padding:10px;border-radius:8px;font-weight:600;font-size:14px}
+.tabs button.on{background:var(--line);color:var(--t)}
+#err{color:var(--r);text-align:center;font-weight:600;min-height:20px}
+#forgot{display:block;text-align:center;color:var(--a);font-size:14px;margin-top:6px}
+#app{display:flex;min-height:100vh}
+#side{width:250px;flex:none;border-right:1px solid var(--line);background:#0b1426;padding:16px 12px;display:none;flex-direction:column;position:sticky;top:0;height:100vh}
+#side .brand{padding:0 6px}
+#side .nv{flex:1;margin-top:8px}
+.ni{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:var(--t);padding:12px;border-radius:10px;font-size:15px;text-align:left;margin-bottom:2px}
+.ni span{font-size:18px;width:24px;text-align:center}
+.ni.on{background:linear-gradient(135deg,#0f3a66,#0c2c4e);color:#fff}
+.wrap{flex:1;min-width:0;padding-bottom:84px}
+#top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+#top .brand{margin:0}
+.usr{display:flex;align-items:center;gap:10px}
+.usr b{display:block;font-size:14px;text-align:right}
+.usr small{display:block;text-align:right}
+.av{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--p),var(--a));display:grid;place-items:center;font-weight:800;font-size:14px}
+main{padding:16px;max-width:1100px;margin:auto}
+h1{margin:4px 0 2px;font-size:24px}
+h3{margin:0;font-size:16px}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.cards .card{margin:0}
+.kp{display:flex;align-items:center;gap:10px}
+.ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:18px;flex:none}
+.big{font-size:22px;font-weight:800;margin:8px 0 2px}
+.up{color:var(--g);font-size:12px;font-weight:700}.dn{color:var(--r);font-size:12px;font-weight:700}
+.g2{display:grid;grid-template-columns:1fr;gap:12px}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.chart{display:flex;gap:8px;height:190px}
+.bar{flex:1;display:flex;flex-direction:column;align-items:center}
+.col{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center}
+.col i{width:60%;min-height:4px;background:linear-gradient(var(--g),var(--a));border-radius:6px 6px 0 0}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row .in{flex:1;min-width:0}
+.row .in b{display:block;font-size:14px;word-break:break-word}
+.rk{width:26px;height:26px;border-radius:8px;background:var(--line);display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.vide{color:var(--m);text-align:center;padding:18px 6px;font-size:14px}
+#bot{position:fixed;left:0;right:0;bottom:0;background:#0b1426;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0);z-index:5}
+#bot button{flex:1;border:0;background:none;color:var(--m);padding:8px 0 7px;font-size:11px}
+#bot button span{display:block;font-size:20px}
+#bot button.on{color:var(--a);font-weight:700}
+#sheet{position:fixed;inset:0;background:#000a;z-index:9;display:flex;align-items:flex-end}
+#sheet .sh{width:100%;background:var(--card);border-radius:20px 20px 0 0;padding:14px;padding-bottom:calc(14px + env(safe-area-inset-bottom,0))}
+@media(min-width:900px){
+  #side{display:flex}#bot{display:none}.wrap{padding-bottom:20px}
+  #top .brand{display:none}#top{justify-content:flex-end}
+  .cards{grid-template-columns:repeat(4,1fr)}
+  .g2{grid-template-columns:2fr 1fr}
+}
+</style>
+</head>
+<body>
+
+<section id="auth">
+  <div class="ac">
+    <div class="brand"><div class="lg">🛒</div><div><b>Boutikpro</b><small>Votre boutique, vos résultats</small></div></div>
+    <div class="tabs"><button id="tl" class="on">Connexion</button><button id="tr">Créer ma boutique</button></div>
+    <div id="fr" class="hide">
+      <label>Votre nom</label><input id="rn" autocomplete="name">
+      <label>Nom de la boutique</label><input id="rb">
+      <label>Téléphone</label><input id="rt" type="tel" autocomplete="tel">
+      <label>Devise</label>
+      <select id="rd"><option value="FC">Franc congolais (FC)</option><option value="USD">Dollar américain ($)</option></select>
+    </div>
+    <label>E-mail</label><input id="em" type="email" autocomplete="username">
+    <label>Mot de passe</label><input id="pw" type="password" autocomplete="current-password">
+    <button id="go" class="btn">Se connecter</button>
+    <p id="err"></p>
+    <a id="forgot">Mot de passe oublié ?</a>
+  </div>
+</section>
+
+<div id="app" class="hide">
+  <aside id="side">
+    <div class="brand"><div class="lg">🛒</div><div><b>Boutikpro</b><small>Votre boutique, vos résultats</small></div></div>
+    <div class="nv" id="snav"></div>
+    <button class="ni" data-a="go" data-p="params"><span>⚙️</span>Paramètres</button>
+    <button class="ni" data-a="out"><span>🚪</span>Déconnexion</button>
+  </aside>
+  <div class="wrap">
+    <header id="top">
+      <div class="brand"><div class="lg">🛒</div><b>Boutikpro</b></div>
+      <div class="usr"><div><b id="un"></b><small>Propriétaire</small></div><div class="av" id="ua"></div></div>
+    </header>
+    <main id="v"></main>
+  </div>
+  <nav id="bot"></nav>
+  <div id="sheet" class="hide"><div class="sh" id="shc"></div></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, collection, query, where, orderBy, limit, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyCB2AxXf82fk3GO2uAOdLOmTN62EK83dmk",
+  authDomain: "boutikpro-90e84.firebaseapp.com",
+  projectId: "boutikpro-90e84",
+  storageBucket: "boutikpro-90e84.firebasestorage.app",
+  messagingSenderId: "228507538061",
+  appId: "1:228507538061:web:6a1e855aa1882abc2608c4"
+});
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const jour = (o = 0) => { const d = new Date(); d.setDate(d.getDate() + o); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+const lbl = j => { const [y, m, d] = j.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", ""); };
+const sum = (a, f) => a.reduce((s, x) => s + (+f(x) || 0), 0);
+
+const NAV = [
+  { id: "dash", l: "Tableau de bord", i: "🏠" }, { id: "ventes", l: "Ventes", i: "🛒" },
+  { id: "produits", l: "Produits", i: "📦" }, { id: "clients", l: "Clients", i: "👥" },
+  { id: "dettes", l: "Dettes", i: "💳" }, { id: "depenses", l: "Dépenses", i: "🧾" },
+  { id: "equipe", l: "Équipe", i: "🧑‍🤝‍🧑" }, { id: "pos", l: "Caisse (POS)", i: "🧮" }
+];
+const BAS = ["dash", "ventes", "produits", "clients", "depenses"];
+const TITRES = Object.fromEntries(NAV.map(n => [n.id, n.l]).concat([["params", "Paramètres"]]));
+
+let boutique = null, produits = [], ventes = [], depenses = [], clients = [], dettes = [], page = "dash", unsubs = [];
+
+const fmt = n => {
+  n = Math.round((+n || 0) * 100) / 100;
+  return boutique && boutique.devise === "USD"
+    ? "$" + n.toLocaleString("fr-FR", { maximumFractionDigits: 2 })
+    : n.toLocaleString("fr-FR", { maximumFractionDigits: 0 }) + " FC";
+};
+const evo = (a, b) => b > 0 ? ((a - b) / b * 100) : null;
+const evoH = (a, b, txt) => {
+  const e = evo(a, b);
+  if (e === null) return `<small>${txt}</small>`;
+  return `<span class="${e >= 0 ? "up" : "dn"}">${e >= 0 ? "▲ +" : "▼ "}${e.toFixed(1)}%</span> <small>${txt}</small>`;
+};
+const msgErr = c => ({
+  "auth/invalid-credential": "E-mail ou mot de passe incorrect.", "auth/invalid-email": "E-mail invalide.",
+  "auth/email-already-in-use": "Cet e-mail a déjà un compte.", "auth/weak-password": "Mot de passe trop court (6 caractères minimum).",
+  "auth/network-request-failed": "Pas de connexion internet.", "auth/too-many-requests": "Trop d'essais. Réessaie plus tard.",
+  "permission-denied": "Accès refusé : vérifie les règles de sécurité."
+}[c] || "Erreur : " + c);
+
+/* ---------- Connexion / inscription ---------- */
+let mode = "login";
+function setMode(m) {
+  mode = m;
+  $("fr").classList.toggle("hide", m !== "reg");
+  $("tl").classList.toggle("on", m === "login");
+  $("tr").classList.toggle("on", m === "reg");
+  $("go").textContent = m === "login" ? "Se connecter" : "Créer ma boutique";
+  $("err").textContent = "";
+}
+$("tl").onclick = () => setMode("login");
+$("tr").onclick = () => setMode("reg");
+$("go").onclick = async () => {
+  $("err").textContent = "";
+  const email = $("em").value.trim(), pw = $("pw").value;
+  try {
+    if (mode === "login") {
+      await signInWithEmailAndPassword(auth, email, pw);
+    } else {
+      const nom = $("rn").value.trim(), b = $("rb").value.trim();
+      if (nom.length < 2 || b.length < 2) { $("err").textContent = "Entre ton nom et le nom de la boutique."; return; }
+      const c = await createUserWithEmailAndPassword(auth, email, pw);
+      await setDoc(doc(db, "boutiques", c.user.uid), {
+        proprietaire: nom, nom: b, telephone: $("rt").value.trim(), devise: $("rd").value, creeLe: new Date().toISOString()
+      });
+    }
+  } catch (e) { $("err").textContent = msgErr(e.code); }
+};
+$("forgot").onclick = async () => {
+  const email = $("em").value.trim();
+  if (!email) { $("err").textContent = "Écris d'abord ton e-mail."; return; }
+  try { await sendPasswordResetEmail(auth, email); alert("E-mail de réinitialisation envoyé."); }
+  catch (e) { $("err").textContent = msgErr(e.code); }
+};
+
+/* ---------- Pages ---------- */
+function dash() {
+  const j = jour(0), h = jour(-1);
+  const vj = ventes.filter(v => v.jour === j), vh = ventes.filter(v => v.jour === h);
+  const ca = sum(vj, v => v.total), caH = sum(vh, v => v.total);
+  const bb = sum(vj, v => v.total - (v.cout || 0)), bbH = sum(vh, v => v.total - (v.cout || 0));
+  const dp = sum(depenses.filter(d => d.jour === j), d => d.montant), dpH = sum(depenses.filter(d => d.jour === h), d => d.montant);
+  const bn = bb - dp, bnH = bbH - dpH;
+  const stock = sum(produits, p => p.stock);
+
+  const days = [...Array(7)].map((_, i) => jour(i - 6));
+  const tot = days.map(d => sum(ventes.filter(v => v.jour === d), v => v.total));
+  const mx = Math.max(...tot, 1);
+  const bars = days.map((d, i) => `<div class="bar"><div class="col"><i style="height:${Math.round(tot[i] / mx * 100)}%"></i></div><small>${esc(lbl(d))}</small></div>`).join("");
+
+  const m = {};
+  ventes.forEach(v => (v.lignes || []).forEach(l => {
+    const k = l.pid || l.nom; m[k] = m[k] || { nom: l.nom, q: 0, ca: 0 };
+    m[k].q += +l.qte || 0; m[k].ca += (+l.qte || 0) * (+l.pu || 0);
+  }));
+  const top = Object.values(m).sort((a, b) => b.ca - a.ca).slice(0, 5);
+
+  const cl = clients.slice(0, 4).map(c => {
+    const n = Math.max(0, Math.floor((Date.now() - new Date(c.creeLe)) / 864e5));
+    return `<div class="row"><div class="av">${esc((c.nom || "?").slice(0, 2).toUpperCase())}</div><div class="in"><b>${esc(c.nom)}</b><small>Client depuis ${n} jour${n > 1 ? "s" : ""}</small></div><small>${esc(c.telephone || "")}</small></div>`;
+  }).join("");
+  const dt = dettes.slice(0, 4).map(v =>
+    `<div class="row"><div class="av" style="background:var(--r)">!</div><div class="in"><b>${esc(v.clientNom || "Client")}</b><small>Vente du ${esc(v.jour)}</small></div><b>${fmt(v.reste)}</b></div>`).join("");
+
+  return `<h1>Bonjour, ${esc(boutique.proprietaire)} !</h1>
+  <small>Voici un aperçu de l'activité de votre boutique aujourd'hui.</small>
+  <div class="cards">
+    <div class="card"><div class="kp"><div class="ic" style="background:#1fa2ff33">💲</div><small>Ventes du jour</small></div><div class="big">${fmt(ca)}</div>${evoH(ca, caH, "par rapport à hier")}</div>
+    <div class="card"><div class="kp"><div class="ic" style="background:#22d3b033">📈</div><small>Bénéfice brut</small></div><div class="big">${fmt(bb)}</div>${evoH(bb, bbH, "par rapport à hier")}</div>
+    <div class="card"><div class="kp"><div class="ic" style="background:#7c5cff33">👛</div><small>Bénéfice net</small></div><div class="big">${fmt(bn)}</div>${evoH(bn, bnH, "après dépenses")}</div>
+    <div class="card"><div class="kp"><div class="ic" style="background:#f5a52433">📦</div><small>Stock total</small></div><div class="big">${stock.toLocaleString("fr-FR")}</div><small>produits en stock</small></div>
+  </div>
+  <div class="g2">
+    <div class="card"><div class="hd"><h3>Évolution des ventes</h3><small>7 derniers jours</small></div><div class="chart">${bars}</div></div>
+    <div class="card"><div class="hd"><h3>🏆 Top produits</h3></div>
+      ${top.length ? top.map((p, i) => `<div class="row"><div class="rk">${i + 1}</div><div class="in"><b>${esc(p.nom)}</b><small>${p.q} vente${p.q > 1 ? "s" : ""}</small></div><b>${fmt(p.ca)}</b></div>`).join("") : '<div class="vide">Aucune vente pour le moment.</div>'}</div>
+    <div class="card"><div class="hd"><h3>Clients récents</h3></div>${cl || '<div class="vide">Aucun client pour le moment.</div>'}</div>
+    <div class="card"><div class="hd"><h3>Dettes en cours</h3></div>${dt || '<div class="vide">Aucune dette en cours.</div>'}</div>
+  </div>`;
+}
+function params() {
+  return `<h1>Paramètres</h1><div class="card">
+    <label>Nom de la boutique</label><input id="sn" value="${esc(boutique.nom)}">
+    <label>Téléphone</label><input id="st" type="tel" value="${esc(boutique.telephone || "")}">
+    <label>Devise</label><select id="sd"><option value="FC" ${boutique.devise !== "USD" ? "selected" : ""}>Franc congolais (FC)</option><option value="USD" ${boutique.devise === "USD" ? "selected" : ""}>Dollar américain ($)</option></select>
+    <button class="btn" data-a="saveparams">Enregistrer</button></div>`;
+}
+function bientot() {
+  const n = NAV.find(x => x.id === page);
+  return `<h1>${esc(n.l)}</h1><div class="card vide"><div style="font-size:40px">${n.i}</div><p>Cette section arrive bientôt.</p></div>`;
+}
+
+/* ---------- Affichage ---------- */
+function buildNav() {
+  $("snav").innerHTML = NAV.map(n => `<button class="ni" data-a="go" data-p="${n.id}"><span>${n.i}</span>${n.l}</button>`).join("");
+  $("bot").innerHTML = BAS.map(id => { const n = NAV.find(x => x.id === id); return `<button data-a="go" data-p="${id}"><span>${n.i}</span>${id === "dash" ? "Accueil" : n.l}</button>`; }).join("") +
+    `<button data-a="plus"><span>⋯</span>Plus</button>`;
+}
+function render() {
+  if (!boutique) { $("v").innerHTML = '<div class="card vide">Préparation de ta boutique…</div>'; return; }
+  const y = scrollY;
+  $("un").textContent = boutique.proprietaire;
+  $("ua").textContent = (boutique.proprietaire || "?").slice(0, 2).toUpperCase();
+  $("v").innerHTML = page === "dash" ? dash() : page === "params" ? params() : bientot();
+  document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === page));
+  scrollTo(0, y);
+}
+
+const A = {
+  go: d => { page = d.p; $("sheet").classList.add("hide"); render(); scrollTo(0, 0); },
+  plus: () => {
+    const l = NAV.filter(n => !BAS.includes(n.id)).concat([{ id: "params", l: "Paramètres", i: "⚙️" }]);
+    $("shc").innerHTML = l.map(n => `<button class="ni" data-a="go" data-p="${n.id}"><span>${n.i}</span>${n.l}</button>`).join("") +
+      '<button class="ni" data-a="out"><span>🚪</span>Déconnexion</button>';
+    $("sheet").classList.remove("hide");
+  },
+  out: () => { $("sheet").classList.add("hide"); return signOut(auth); },
+  saveparams: async () => {
+    const n = $("sn").value.trim();
+    if (n.length < 2) { alert("Le nom de la boutique est obligatoire."); return; }
+    await updateDoc(doc(db, "boutiques", auth.currentUser.uid), { nom: n, telephone: $("st").value.trim(), devise: $("sd").value });
+    alert("Paramètres enregistrés.");
+  }
+};
+document.addEventListener("click", async e => {
+  if (e.target.id === "sheet") { $("sheet").classList.add("hide"); return; }
+  const t = e.target.closest("[data-a]");
+  if (!t || !A[t.dataset.a]) return;
+  try { await A[t.dataset.a](t.dataset); }
+  catch (err) { alert(msgErr(err.code || err.message)); }
+});
+
+/* ---------- Données en direct ---------- */
+function stop() { unsubs.forEach(u => u()); unsubs = []; boutique = null; produits = []; ventes = []; depenses = []; clients = []; dettes = []; }
+function start(uid) {
+  stop();
+  const base = doc(db, "boutiques", uid);
+  const err = e => { $("v").innerHTML = '<div class="card vide">' + esc(msgErr(e.code)) + "</div>"; };
+  const since = jour(-6);
+  unsubs = [
+    onSnapshot(base, s => { boutique = s.exists() ? s.data() : null; render(); }, err),
+    onSnapshot(collection(base, "produits"), s => { produits = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
+    onSnapshot(query(collection(base, "ventes"), where("jour", ">=", since)), s => { ventes = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
+    onSnapshot(query(collection(base, "depenses"), where("jour", ">=", since)), s => { depenses = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
+    onSnapshot(query(collection(base, "clients"), orderBy("creeLe", "desc"), limit(5)), s => { clients = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
+    onSnapshot(query(collection(base, "ventes"), where("reste", ">", 0), limit(5)), s => { dettes = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err)
+  ];
+}
+
+buildNav();
+onAuthStateChanged(auth, user => {
+  if (user) { $("auth").classList.add("hide"); $("app").classList.remove("hide"); page = "dash"; start(user.uid); render(); }
+  else { stop(); $("app").classList.add("hide"); $("auth").classList.remove("hide"); }
+});
+</script>
+</body>
+</html>
