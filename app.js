@@ -2,6 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, collection, query, where, orderBy, limit, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { ic, remplirIcones } from "./icons.js?v=1";
+import { vueProduits, initProduits } from "./produits.js?v=1";
 
 window.__boutikpro = true;
 
@@ -53,6 +54,8 @@ const msgErr = c => ({
   "auth/network-request-failed": "Pas de connexion internet.", "auth/too-many-requests": "Trop d'essais. Réessaie plus tard.",
   "permission-denied": "Accès refusé : vérifie les règles de sécurité."
 }[c] || "Erreur : " + c);
+
+const ctx = { db, auth, $, esc, ic, fmt, get produits() { return produits; } };
 
 /* ---------- Connexion / inscription ---------- */
 let mode = "login";
@@ -157,7 +160,7 @@ function render() {
   const y = scrollY;
   $("un").textContent = boutique.proprietaire;
   $("ua").textContent = (boutique.proprietaire || "?").slice(0, 2).toUpperCase();
-  $("v").innerHTML = page === "dash" ? dash() : page === "params" ? params() : bientot();
+  $("v").innerHTML = page === "dash" ? dash() : page === "params" ? params() : page === "produits" ? vueProduits(ctx) : bientot();
   document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === page));
   scrollTo(0, y);
 }
@@ -178,6 +181,8 @@ const A = {
     alert("Paramètres enregistrés.");
   }
 };
+Object.assign(A, initProduits(ctx));
+
 document.addEventListener("click", async e => {
   if (e.target.id === "sheet") { $("sheet").classList.add("hide"); return; }
   const t = e.target.closest("[data-a]");
