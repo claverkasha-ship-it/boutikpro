@@ -1,3 +1,5 @@
+import "./ui.js?v=1";
+import { ask } from "./ui.js?v=1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, collection, query, where, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -204,11 +206,26 @@ const A = {
 };
 Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx));
 
+/* Lance une action ; si elle demande une confirmation, affiche la fenêtre stylée. */
+async function lancer(nom, d) {
+  const f = A[nom];
+  const natif = window.confirm;
+  let msg = null, r;
+  window.confirm = m => { msg = String(m); return false; };
+  try { r = f(d); } finally { window.confirm = natif; }
+  await r;
+  if (msg === null) return;
+  if (!(await ask(msg))) return;
+  window.confirm = () => true;
+  try { r = f(d); } finally { window.confirm = natif; }
+  await r;
+}
+
 document.addEventListener("click", async e => {
   if (e.target.id === "sheet") { $("sheet").classList.add("hide"); return; }
   const t = e.target.closest("[data-a]");
   if (!t || !A[t.dataset.a]) return;
-  try { await A[t.dataset.a](t.dataset); }
+  try { await lancer(t.dataset.a, t.dataset); }
   catch (err) { alert(msgErr(err.code || err.message)); }
 });
 
