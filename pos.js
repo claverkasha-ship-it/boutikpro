@@ -30,11 +30,15 @@ const CSS = `
 .vit .in{flex:1;min-width:0}
 .vit .in b{display:block;font-size:14px;word-break:break-word}
 .vit .in small{display:block}
+.vit.an{opacity:.55}
+.vit.an .vr b{text-decoration:line-through}
 .vr{text-align:right}
 .vr b{display:block;font-size:15px}
 .badge{display:inline-block;padding:3px 8px;border-radius:10px;font-size:11px;font-weight:700;margin-top:4px}
 .badge.ok{background:#22d3b026;color:var(--g)}
 .badge.cr{background:#ffa94d26;color:var(--o)}
+.badge.an{background:#ff5d7326;color:var(--r)}
+.vcan{display:block;margin:6px 0 0 auto;border:0;background:#16264a;color:var(--m);padding:5px 10px;border-radius:8px;font-size:12px;font-family:inherit}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:16px;background:var(--g);color:#06231d;padding:10px 16px;border-radius:12px;font-weight:700;z-index:99;max-width:90vw;text-align:center}
 .toast.err{background:var(--r);color:#fff}
 #sheet .sh{max-height:92vh;overflow:auto}
@@ -121,24 +125,28 @@ function maj(c) {
 export function vuePOS(c) {
   const ls = lignes(c), n = nbArt(ls);
   return `<h1>Caisse</h1>
-  <div class="card"><div class="xsearch">${c.ic("home", 0) ? "" : ""}<input id="ps" placeholder="Rechercher un produit" value="${c.esc(rechP)}"></div></div>
+  <div class="card"><div class="xsearch"><input id="ps" placeholder="Rechercher un produit" value="${c.esc(rechP)}"></div></div>
   <div id="pgrid" class="pgrid">${grille(c, rechP)}</div>
   <button id="ppill" class="${ls.length ? "" : "hide"}" data-a="vopen"><span>${c.ic("cart", 20)} ${n} article${n > 1 ? "s" : ""}</span><span>${c.fmt(totalDe(ls))}</span></button>`;
 }
 
 export function vueVentes(c) {
   const j = c.jour(0);
-  const auj = c.ventes.filter(v => v.jour === j);
+  const tous = c.ventesAll;
+  const auj = tous.filter(v => v.jour === j && !v.annulee);
   const tot = auj.reduce((s, v) => s + (+v.total || 0), 0);
-  const l = [...c.ventes].sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe))).slice(0, 60);
+  const l = [...tous].sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe))).slice(0, 60);
   const lh = l.map(v => {
     const res = (v.lignes || []).map(x => `${x.qte} × ${c.esc(x.nom)}`).join(", ");
     const d = new Date(v.creeLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    const bad = (+v.reste || 0) > 0
-      ? `<span class="badge cr">Reste ${c.fmt(v.reste)}</span>`
-      : '<span class="badge ok">Payé</span>';
-    return `<div class="vit"><div class="in"><b>${c.esc(v.clientNom || "Client de passage")}</b><small>${res}</small><small>${c.esc(d)}</small></div>
-      <div class="vr"><b>${c.fmt(v.total)}</b>${bad}</div></div>`;
+    const bad = v.annulee
+      ? '<span class="badge an">Annulée</span>'
+      : ((+v.reste || 0) > 0
+        ? `<span class="badge cr">Reste ${c.fmt(v.reste)}</span>`
+        : '<span class="badge ok">Payé</span>');
+    const btn = v.annulee ? "" : `<button class="vcan" data-a="vcancel" data-id="${c.esc(v.id)}">Annuler</button>`;
+    return `<div class="vit ${v.annulee ? "an" : ""}"><div class="in"><b>${c.esc(v.clientNom || "Client de passage")}</b><small>${res}</small><small>${c.esc(d)}</small></div>
+      <div class="vr"><b>${c.fmt(v.total)}</b>${bad}${btn}</div></div>`;
   }).join("");
   return `<h1>Ventes</h1>
   <div class="card"><div class="vtop"><div><small>Aujourd'hui</small><div class="big">${c.fmt(tot)}</div><small>${auj.length} vente${auj.length > 1 ? "s" : ""}</small></div>
@@ -186,6 +194,42 @@ export function initPOS(c) {
     vopen: () => { c.$("shc").innerHTML = feuille(c); c.$("sheet").classList.remove("hide"); },
     vmode: d => { lire(c); etat.mode = d.m; maj(c); },
     vclose: fermer,
+
+    vcancel: async d => {
+      if (occupe) return;
+      const v = c.ventesAll.find(x => x.id === d.id);
+      if (!v || v.annulee) return;
+      let msg = "Annuler cette vente de " + c.fmt(v.total) + " ?\nLes produits seront remis en stock.";
+      if ((+v.paye || 0) > 0) msg += "\n\nLe client a déjà payé " + c.fmt(v.paye) + " : pense à le lui rembourser.";
+      if (!confirm(msg)) return;
+      const base = doc(c.db, "boutiques", c.auth.currentUser.uid);
+      const vref = doc(base, "ventes", v.id);
+      occupe = true;
+      try {
+        await runTransaction(c.db, async tx => {
+          const vs = await tx.get(vref);
+          if (!vs.exists()) throw new Error("absente");
+          const vd = vs.data();
+          if (vd.annulee) throw new Error("deja");
+          const lg = vd.lignes || [];
+          const refs = lg.map(l => doc(base, "produits", l.pid));
+          const snaps = [];
+          for (const r of refs) snaps.push(await tx.get(r));
+          snaps.forEach((s, i) => {
+            if (s.exists()) tx.update(refs[i], { stock: r2((+s.data().stock || 0) + (+lg[i].qte || 0)) });
+          });
+          tx.update(vref, { annulee: true, annuleeLe: new Date().toISOString(), resteAvant: r2(+vd.reste || 0), reste: 0 });
+        });
+        toast("Vente annulée : stock remis à jour");
+      } catch (e) {
+        if (e.message === "deja") alert("Cette vente est déjà annulée.");
+        else if (e.message === "absente") alert("Cette vente n'existe plus.");
+        else alert("Annulation impossible : " + (e.code || e.message));
+      } finally {
+        occupe = false;
+      }
+    },
+
     vsave: async () => {
       if (occupe) return;
       lire(c);
