@@ -4,7 +4,7 @@ import { getFirestore, doc, collection, query, where, onSnapshot, setDoc, update
 import { ic, remplirIcones } from "./icons.js?v=1";
 import { vueProduits, initProduits } from "./produits.js?v=1";
 import { vueClients, initClients } from "./clients.js?v=1";
-import { vuePOS, vueVentes, initPOS } from "./pos.js?v=1";
+import { vuePOS, vueVentes, initPOS } from "./pos.js?v=2";
 import { vueDettes, initDettes } from "./dettes.js?v=1";
 import { vueDepenses, initDepenses } from "./depenses.js?v=1";
 
@@ -38,7 +38,7 @@ const NAV = [
 ];
 const BAS = ["dash", "ventes", "produits", "clients", "depenses"];
 
-let boutique = null, produits = [], ventes = [], depenses = [], clients = [], dettes = [], page = "dash", unsubs = [];
+let boutique = null, produits = [], ventes = [], ventesAll = [], depenses = [], clients = [], dettes = [], page = "dash", unsubs = [];
 
 const fmt = n => {
   n = Math.round((+n || 0) * 100) / 100;
@@ -64,6 +64,7 @@ const ctx = {
   get produits() { return produits; },
   get clients() { return clients; },
   get ventes() { return ventes; },
+  get ventesAll() { return ventesAll; },
   get dettes() { return dettes; },
   get depenses() { return depenses; }
 };
@@ -212,7 +213,7 @@ document.addEventListener("click", async e => {
 });
 
 /* ---------- Données en direct ---------- */
-function stop() { unsubs.forEach(u => u()); unsubs = []; boutique = null; produits = []; ventes = []; depenses = []; clients = []; dettes = []; }
+function stop() { unsubs.forEach(u => u()); unsubs = []; boutique = null; produits = []; ventes = []; ventesAll = []; depenses = []; clients = []; dettes = []; }
 function start(uid) {
   stop();
   const base = doc(db, "boutiques", uid);
@@ -221,7 +222,11 @@ function start(uid) {
   unsubs = [
     onSnapshot(base, s => { boutique = s.exists() ? s.data() : null; render(); }, err),
     onSnapshot(collection(base, "produits"), s => { produits = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
-    onSnapshot(query(collection(base, "ventes"), where("jour", ">=", since)), s => { ventes = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
+    onSnapshot(query(collection(base, "ventes"), where("jour", ">=", since)), s => {
+      ventesAll = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      ventes = ventesAll.filter(v => !v.annulee);
+      render();
+    }, err),
     onSnapshot(query(collection(base, "depenses"), where("jour", ">=", since30)), s => { depenses = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(collection(base, "clients"), s => { clients = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(query(collection(base, "ventes"), where("reste", ">", 0)), s => {
