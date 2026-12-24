@@ -6,6 +6,7 @@ import { vueProduits, initProduits } from "./produits.js?v=1";
 import { vueClients, initClients } from "./clients.js?v=1";
 import { vuePOS, vueVentes, initPOS } from "./pos.js?v=1";
 import { vueDettes, initDettes } from "./dettes.js?v=1";
+import { vueDepenses, initDepenses } from "./depenses.js?v=1";
 
 window.__boutikpro = true;
 
@@ -63,7 +64,8 @@ const ctx = {
   get produits() { return produits; },
   get clients() { return clients; },
   get ventes() { return ventes; },
-  get dettes() { return dettes; }
+  get dettes() { return dettes; },
+  get depenses() { return depenses; }
 };
 
 /* ---------- Connexion / inscription ---------- */
@@ -177,6 +179,7 @@ function render() {
     : page === "ventes" ? vueVentes(ctx)
     : page === "pos" ? vuePOS(ctx)
     : page === "dettes" ? vueDettes(ctx)
+    : page === "depenses" ? vueDepenses(ctx)
     : bientot();
   document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === page));
   scrollTo(0, y);
@@ -198,7 +201,7 @@ const A = {
     alert("Paramètres enregistrés.");
   }
 };
-Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx));
+Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx));
 
 document.addEventListener("click", async e => {
   if (e.target.id === "sheet") { $("sheet").classList.add("hide"); return; }
@@ -214,12 +217,12 @@ function start(uid) {
   stop();
   const base = doc(db, "boutiques", uid);
   const err = e => { $("v").innerHTML = '<div class="card vide">' + esc(msgErr(e.code)) + "</div>"; };
-  const since = jour(-6);
+  const since = jour(-6), since30 = jour(-29);
   unsubs = [
     onSnapshot(base, s => { boutique = s.exists() ? s.data() : null; render(); }, err),
     onSnapshot(collection(base, "produits"), s => { produits = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(query(collection(base, "ventes"), where("jour", ">=", since)), s => { ventes = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
-    onSnapshot(query(collection(base, "depenses"), where("jour", ">=", since)), s => { depenses = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
+    onSnapshot(query(collection(base, "depenses"), where("jour", ">=", since30)), s => { depenses = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(collection(base, "clients"), s => { clients = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(query(collection(base, "ventes"), where("reste", ">", 0)), s => {
       dettes = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe)));
