@@ -1,8 +1,8 @@
 import "./ui.js?v=1";
 import { ask } from "./ui.js?v=1";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, collection, query, where, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, query, where, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { ic, remplirIcones } from "./icons.js?v=1";
 import { vueProduits, initProduits } from "./produits.js?v=1";
 import { vueClients, initClients } from "./clients.js?v=1";
@@ -10,17 +10,19 @@ import { vuePOS, vueVentes, initPOS } from "./pos.js?v=2";
 import { vueDettes, initDettes } from "./dettes.js?v=1";
 import { vueDepenses, initDepenses } from "./depenses.js?v=1";
 import { vueBilan, initBilan, totaux } from "./bilan.js?v=1";
+import { vueEquipe, initEquipe } from "./equipe.js?v=1";
 
 window.__boutikpro = true;
 
-const app = initializeApp({
+const CONFIG = {
   apiKey: "AIzaSyCB2AxXf82fk3GO2uAOdLOmTN62EK83dmk",
   authDomain: "boutikpro-90e84.firebaseapp.com",
   projectId: "boutikpro-90e84",
   storageBucket: "boutikpro-90e84.firebasestorage.app",
   messagingSenderId: "228507538061",
   appId: "1:228507538061:web:6a1e855aa1882abc2608c4"
-});
+};
+const app = initializeApp(CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
@@ -33,6 +35,11 @@ const sum = (a, f) => a.reduce((s, x) => s + (+f(x) || 0), 0);
 
 remplirIcones();
 
+/* Masque les boutons interdits selon le rôle (les règles Firebase protègent aussi côté serveur) */
+const stRole = document.createElement("style");
+stRole.textContent = `body.r-caissier [data-a="padd"],body.r-caissier [data-a="pedit"],body.r-caissier [data-a="pdel"],body.r-caissier [data-a="cdel"],body.r-caissier [data-a="vcancel"],body.r-gerant [data-p="params"],body.r-caissier [data-p="params"]{display:none!important}`;
+document.head.appendChild(stRole);
+
 const NAV = [
   { id: "dash", l: "Tableau de bord", i: "home" }, { id: "ventes", l: "Ventes", i: "cart" },
   { id: "produits", l: "Produits", i: "box" }, { id: "clients", l: "Clients", i: "users" },
@@ -40,9 +47,20 @@ const NAV = [
   { id: "bilan", l: "Bilan", i: "trend" },
   { id: "equipe", l: "Équipe", i: "team" }, { id: "pos", l: "Caisse (POS)", i: "calc" }
 ];
-const BAS = ["dash", "ventes", "produits", "clients", "depenses"];
+const ROLE_LIB = { proprio: "Propriétaire", gerant: "Gérant", caissier: "Caissier" };
 
-let boutique = null, produits = [], ventes = [], ventesAll = [], ventes30 = [], depenses = [], clients = [], dettes = [], page = "dash", unsubs = [];
+let boutiqueId = null, role = "proprio", moi = "";
+let boutique = null, produits = [], ventes = [], ventesAll = [], ventes30 = [], depenses = [], clients = [], dettes = [], membres = [], page = "dash", unsubs = [];
+
+const peut = id => {
+  if (role === "proprio") return true;
+  if (id === "equipe" || id === "params") return false;
+  if (role === "gerant") return true;
+  return ["pos", "ventes", "produits", "clients", "dettes"].includes(id);
+};
+const defaut = () => role === "caissier" ? "pos" : "dash";
+const navVisible = () => NAV.filter(n => peut(n.id));
+const bas = () => role === "caissier" ? ["pos", "ventes", "produits", "clients"] : ["dash", "ventes", "produits", "clients", "depenses"];
 
 const fmt = n => {
   n = Math.round((+n || 0) * 100) / 100;
@@ -63,16 +81,33 @@ const msgErr = c => ({
   "permission-denied": "Accès refusé : vérifie les règles de sécurité."
 }[c] || "Erreur : " + c);
 
+/* Crée un compte sans déconnecter le propriétaire (application Firebase secondaire) */
+async function creerCompte(email, mdp) {
+  const sec = initializeApp(CONFIG, "sec-" + Date.now());
+  try {
+    const a = getAuth(sec);
+    const c = await createUserWithEmailAndPassword(a, email, mdp);
+    const uid = c.user.uid;
+    await signOut(a);
+    return uid;
+  } finally {
+    await deleteApp(sec);
+  }
+}
+
+/* Les modules lisent « auth.currentUser.uid » : on leur donne l'identifiant de la boutique */
 const ctx = {
-  db, auth, $, esc, ic, fmt, jour,
+  db, $, esc, ic, fmt, jour, creerCompte,
   render: () => render(),
+  get auth() { return { currentUser: { uid: boutiqueId } }; },
   get produits() { return produits; },
   get clients() { return clients; },
   get ventes() { return ventes; },
   get ventesAll() { return ventesAll; },
   get ventes30() { return ventes30; },
   get dettes() { return dettes; },
-  get depenses() { return depenses; }
+  get depenses() { return depenses; },
+  get membres() { return membres; }
 };
 
 /* ---------- Connexion / inscription ---------- */
@@ -142,7 +177,7 @@ function dash() {
   const dt = dettes.slice(0, 4).map(v =>
     `<div class="row"><div class="av" style="background:var(--r)">${ic("alert", 18)}</div><div class="in"><b>${esc(v.clientNom || "Client")}</b><small>Vente du ${esc(v.jour)}</small></div><b>${fmt(v.reste)}</b></div>`).join("");
 
-  return `<h1>Bonjour, ${esc(boutique.proprietaire)} !</h1>
+  return `<h1>Bonjour, ${esc(moi || boutique.proprietaire)} !</h1>
   <small>Voici un aperçu de l'activité de votre boutique aujourd'hui.</small>
   <div class="cards">
     <div class="card"><div class="kp"><div class="ic" style="background:#1fa2ff26;color:#1fa2ff">${ic("dollar", 20)}</div><small>Ventes du jour</small></div><div class="big">${fmt(ca)}</div>${evoH(ca, caH)}</div>
@@ -172,20 +207,23 @@ function params() {
 }
 function bientot() {
   const n = NAV.find(x => x.id === page);
-  return `<h1>${esc(n.l)}</h1><div class="card vide"><div style="color:var(--a);display:grid;place-items:center">${ic(n.i, 44)}</div><p>Cette section arrive bientôt.</p></div>`;
+  return `<h1>${esc(n ? n.l : "")}</h1><div class="card vide"><p>Cette section arrive bientôt.</p></div>`;
 }
 
 /* ---------- Affichage ---------- */
 function buildNav() {
-  $("snav").innerHTML = NAV.map(n => `<button class="ni" data-a="go" data-p="${n.id}"><span>${ic(n.i, 20)}</span>${n.l}</button>`).join("");
-  $("bot").innerHTML = BAS.map(id => { const n = NAV.find(x => x.id === id); return `<button data-a="go" data-p="${id}"><span>${ic(n.i, 22)}</span>${id === "dash" ? "Accueil" : n.l}</button>`; }).join("") +
+  const B = bas();
+  $("snav").innerHTML = navVisible().map(n => `<button class="ni" data-a="go" data-p="${n.id}"><span>${ic(n.i, 20)}</span>${n.l}</button>`).join("");
+  $("bot").innerHTML = B.map(id => { const n = NAV.find(x => x.id === id); return `<button data-a="go" data-p="${id}"><span>${ic(n.i, 22)}</span>${id === "dash" ? "Accueil" : id === "pos" ? "Caisse" : n.l}</button>`; }).join("") +
     `<button data-a="plus"><span>${ic("more", 22)}</span>Plus</button>`;
 }
 function render() {
   if (!boutique) { $("v").innerHTML = '<div class="card vide">Préparation de ta boutique…</div>'; return; }
+  if (!peut(page)) page = defaut();
   const y = scrollY;
-  $("un").textContent = boutique.proprietaire;
-  $("ua").textContent = (boutique.proprietaire || "?").slice(0, 2).toUpperCase();
+  $("un").textContent = moi || boutique.proprietaire;
+  $("ua").textContent = (moi || boutique.proprietaire || "?").slice(0, 2).toUpperCase();
+  const r = document.querySelector(".usr small"); if (r) r.textContent = ROLE_LIB[role];
   $("v").innerHTML = page === "dash" ? dash()
     : page === "params" ? params()
     : page === "produits" ? vueProduits(ctx)
@@ -195,28 +233,31 @@ function render() {
     : page === "dettes" ? vueDettes(ctx)
     : page === "depenses" ? vueDepenses(ctx)
     : page === "bilan" ? vueBilan(ctx)
+    : page === "equipe" ? vueEquipe(ctx)
     : bientot();
   document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === page));
   scrollTo(0, y);
 }
 
 const A = {
-  go: d => { page = d.p; $("sheet").classList.add("hide"); render(); scrollTo(0, 0); },
+  go: d => { if (!peut(d.p)) return; page = d.p; $("sheet").classList.add("hide"); render(); scrollTo(0, 0); },
   plus: () => {
-    const l = NAV.filter(n => !BAS.includes(n.id)).concat([{ id: "params", l: "Paramètres", i: "sliders" }]);
+    const B = bas();
+    const l = navVisible().filter(n => !B.includes(n.id)).concat(role === "proprio" ? [{ id: "params", l: "Paramètres", i: "sliders" }] : []);
     $("shc").innerHTML = l.map(n => `<button class="ni" data-a="go" data-p="${n.id}"><span>${ic(n.i, 20)}</span>${n.l}</button>`).join("") +
       `<button class="ni" data-a="out"><span>${ic("logout", 20)}</span>Déconnexion</button>`;
     $("sheet").classList.remove("hide");
   },
   out: () => { $("sheet").classList.add("hide"); return signOut(auth); },
   saveparams: async () => {
+    if (role !== "proprio") return;
     const n = $("sn").value.trim();
     if (n.length < 2) { alert("Le nom de la boutique est obligatoire."); return; }
-    await updateDoc(doc(db, "boutiques", auth.currentUser.uid), { nom: n, telephone: $("st").value.trim(), devise: $("sd").value });
+    await updateDoc(doc(db, "boutiques", boutiqueId), { nom: n, telephone: $("st").value.trim(), devise: $("sd").value });
     alert("Paramètres enregistrés.");
   }
 };
-Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx), initBilan(ctx));
+Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx), initBilan(ctx), initEquipe(ctx));
 
 /* Lance une action ; si elle demande une confirmation, affiche la fenêtre stylée. */
 async function lancer(nom, d) {
@@ -242,10 +283,13 @@ document.addEventListener("click", async e => {
 });
 
 /* ---------- Données en direct ---------- */
-function stop() { unsubs.forEach(u => u()); unsubs = []; boutique = null; produits = []; ventes = []; ventesAll = []; ventes30 = []; depenses = []; clients = []; dettes = []; }
-function start(uid) {
+function stop() {
+  unsubs.forEach(u => u()); unsubs = [];
+  boutique = null; produits = []; ventes = []; ventesAll = []; ventes30 = []; depenses = []; clients = []; dettes = []; membres = [];
+}
+function start(bid) {
   stop();
-  const base = doc(db, "boutiques", uid);
+  const base = doc(db, "boutiques", bid);
   const err = e => { $("v").innerHTML = '<div class="card vide">' + esc(msgErr(e.code)) + "</div>"; };
   const since = jour(-6), since30 = jour(-29);
   unsubs = [
@@ -258,17 +302,51 @@ function start(uid) {
       ventes30 = t.filter(v => !v.annulee);
       render();
     }, err),
-    onSnapshot(query(collection(base, "depenses"), where("jour", ">=", since30)), s => { depenses = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(collection(base, "clients"), s => { clients = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(query(collection(base, "ventes"), where("reste", ">", 0)), s => {
       dettes = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe)));
       render();
     }, err)
   ];
+  if (role !== "caissier") {
+    unsubs.push(onSnapshot(query(collection(base, "depenses"), where("jour", ">=", since30)), s => { depenses = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err));
+  }
+  if (role === "proprio") {
+    unsubs.push(onSnapshot(collection(base, "equipe"), s => { membres = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err));
+  }
 }
 
-buildNav();
-onAuthStateChanged(auth, user => {
-  if (user) { $("auth").classList.add("hide"); $("app").classList.remove("hide"); page = "dash"; start(user.uid); render(); }
-  else { stop(); $("app").classList.add("hide"); $("auth").classList.remove("hide"); }
+onAuthStateChanged(auth, async user => {
+  if (!user) {
+    stop();
+    document.body.classList.remove("r-proprio", "r-gerant", "r-caissier");
+    $("app").classList.add("hide"); $("auth").classList.remove("hide");
+    return;
+  }
+  try {
+    const m = await getDoc(doc(db, "utilisateurs", user.uid));
+    if (m.exists() && m.data().boutiqueId !== user.uid) {
+      const bid = m.data().boutiqueId;
+      const f = await getDoc(doc(db, "boutiques", bid, "equipe", user.uid));
+      if (!f.exists() || f.data().actif !== true) {
+        alert("Ton accès à cette boutique a été retiré. Contacte le propriétaire.");
+        await signOut(auth);
+        return;
+      }
+      boutiqueId = bid; role = f.data().role === "gerant" ? "gerant" : "caissier"; moi = f.data().nom || "";
+    } else {
+      boutiqueId = user.uid; role = "proprio"; moi = "";
+    }
+  } catch (e) {
+    alert(msgErr(e.code));
+    await signOut(auth);
+    return;
+  }
+  document.body.classList.remove("r-proprio", "r-gerant", "r-caissier");
+  document.body.classList.add("r-" + role);
+  buildNav();
+  $("auth").classList.add("hide"); $("app").classList.remove("hide");
+  page = defaut();
+  start(boutiqueId);
+  render();
 });
