@@ -12,6 +12,7 @@ import { vueDepenses, initDepenses } from "./depenses.js?v=1";
 import { vueBilan, initBilan, totaux } from "./bilan.js?v=1";
 import { vueEquipe, initEquipe } from "./equipe.js?v=1";
 import { vueEnLigne, initEnLigne, planifierSynchro } from "./enligne.js?v=1";
+import { vueCommandes, initCommandes, nbNouvelles } from "./commandes.js?v=1";
 
 window.__boutikpro = true;
 
@@ -36,13 +37,17 @@ const sum = (a, f) => a.reduce((s, x) => s + (+f(x) || 0), 0);
 
 remplirIcones();
 
-/* Masque les boutons interdits selon le rôle (les règles Firebase protègent aussi côté serveur) */
+/* Masque les boutons interdits selon le rôle (les règles Firebase protègent aussi côté serveur) + badge des commandes */
 const stRole = document.createElement("style");
-stRole.textContent = `body.r-caissier [data-a="padd"],body.r-caissier [data-a="pedit"],body.r-caissier [data-a="pdel"],body.r-caissier [data-a="cdel"],body.r-caissier [data-a="vcancel"],body.r-gerant [data-p="params"],body.r-caissier [data-p="params"]{display:none!important}`;
+stRole.textContent = `body.r-caissier [data-a="padd"],body.r-caissier [data-a="pedit"],body.r-caissier [data-a="pdel"],body.r-caissier [data-a="cdel"],body.r-caissier [data-a="vcancel"],body.r-gerant [data-p="params"],body.r-caissier [data-p="params"]{display:none!important}
+#bot button{position:relative}
+.nb{position:absolute;top:3px;left:calc(50% + 8px);background:var(--r);color:#fff;border-radius:9px;min-width:18px;height:18px;font-size:11px;font-style:normal;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.ni .nb{position:static;margin-left:auto}`;
 document.head.appendChild(stRole);
 
 const NAV = [
   { id: "dash", l: "Tableau de bord", i: "home" }, { id: "ventes", l: "Ventes", i: "cart" },
+  { id: "commandes", l: "Commandes", i: "bag" },
   { id: "produits", l: "Produits", i: "box" }, { id: "clients", l: "Clients", i: "users" },
   { id: "dettes", l: "Dettes", i: "card" }, { id: "depenses", l: "Dépenses", i: "receipt" },
   { id: "bilan", l: "Bilan", i: "trend" },
@@ -58,11 +63,11 @@ const peut = id => {
   if (role === "proprio") return true;
   if (id === "equipe" || id === "params") return false;
   if (role === "gerant") return true;
-  return ["pos", "ventes", "produits", "clients", "dettes"].includes(id);
+  return ["pos", "ventes", "commandes", "produits", "clients", "dettes"].includes(id);
 };
 const defaut = () => role === "caissier" ? "pos" : "dash";
 const navVisible = () => NAV.filter(n => peut(n.id));
-const bas = () => role === "caissier" ? ["pos", "ventes", "produits", "clients"] : ["dash", "ventes", "produits", "clients", "depenses"];
+const bas = () => role === "caissier" ? ["pos", "ventes", "commandes", "produits"] : ["dash", "ventes", "commandes", "produits", "clients"];
 
 const fmt = n => {
   n = Math.round((+n || 0) * 100) / 100;
@@ -216,13 +221,23 @@ function bientot() {
 }
 
 /* ---------- Affichage ---------- */
+const badge = '<i class="nb hide" data-nb="commandes"></i>';
+function majBadge() {
+  const n = nbNouvelles(ctx);
+  document.querySelectorAll('[data-nb="commandes"]').forEach(e => {
+    e.textContent = n > 99 ? "99+" : n;
+    e.classList.toggle("hide", !n);
+  });
+}
 function buildNav() {
   const B = bas();
-  $("snav").innerHTML = navVisible().map(n => `<button class="ni" data-a="go" data-p="${n.id}"><span>${ic(n.i, 20)}</span>${n.l}</button>`).join("");
-  $("bot").innerHTML = B.map(id => { const n = NAV.find(x => x.id === id); return `<button data-a="go" data-p="${id}"><span>${ic(n.i, 22)}</span>${id === "dash" ? "Accueil" : id === "pos" ? "Caisse" : n.l}</button>`; }).join("") +
+  $("snav").innerHTML = navVisible().map(n => `<button class="ni" data-a="go" data-p="${n.id}"><span>${ic(n.i, 20)}</span>${n.l}${n.id === "commandes" ? badge : ""}</button>`).join("");
+  $("bot").innerHTML = B.map(id => { const n = NAV.find(x => x.id === id); return `<button data-a="go" data-p="${id}"><span>${ic(n.i, 22)}</span>${id === "dash" ? "Accueil" : id === "pos" ? "Caisse" : n.l}${id === "commandes" ? badge : ""}</button>`; }).join("") +
     `<button data-a="plus"><span>${ic("more", 22)}</span>Plus</button>`;
+  majBadge();
 }
 function render() {
+  majBadge();
   if (!boutique) { $("v").innerHTML = '<div class="card vide">Préparation de ta boutique…</div>'; return; }
   if (!peut(page)) page = defaut();
   const y = scrollY;
@@ -234,6 +249,7 @@ function render() {
     : page === "produits" ? vueProduits(ctx)
     : page === "clients" ? vueClients(ctx)
     : page === "ventes" ? vueVentes(ctx)
+    : page === "commandes" ? vueCommandes(ctx)
     : page === "pos" ? vuePOS(ctx)
     : page === "dettes" ? vueDettes(ctx)
     : page === "depenses" ? vueDepenses(ctx)
@@ -263,7 +279,7 @@ const A = {
     alert("Paramètres enregistrés.");
   }
 };
-Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx), initBilan(ctx), initEquipe(ctx), initEnLigne(ctx));
+Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx), initBilan(ctx), initEquipe(ctx), initEnLigne(ctx), initCommandes(ctx));
 
 /* Lance une action ; si elle demande une confirmation, affiche la fenêtre stylée. */
 async function lancer(nom, d) {
@@ -346,25 +362,4 @@ onAuthStateChanged(auth, async user => {
     if (m.exists() && m.data().boutiqueId !== user.uid) {
       const bid = m.data().boutiqueId;
       const f = await getDoc(doc(db, "boutiques", bid, "equipe", user.uid));
-      if (!f.exists() || f.data().actif !== true) {
-        alert("Ton accès à cette boutique a été retiré. Contacte le propriétaire.");
-        await signOut(auth);
-        return;
-      }
-      boutiqueId = bid; role = f.data().role === "gerant" ? "gerant" : "caissier"; moi = f.data().nom || "";
-    } else {
-      boutiqueId = user.uid; role = "proprio"; moi = "";
-    }
-  } catch (e) {
-    alert(msgErr(e.code));
-    await signOut(auth);
-    return;
-  }
-  document.body.classList.remove("r-proprio", "r-gerant", "r-caissier");
-  document.body.classList.add("r-" + role);
-  buildNav();
-  $("auth").classList.add("hide"); $("app").classList.remove("hide");
-  page = defaut();
-  start(boutiqueId);
-  render();
-});
+      if (!f.exists() || f.data().a
