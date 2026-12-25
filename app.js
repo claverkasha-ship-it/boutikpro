@@ -9,6 +9,7 @@ import { vueClients, initClients } from "./clients.js?v=1";
 import { vuePOS, vueVentes, initPOS } from "./pos.js?v=2";
 import { vueDettes, initDettes } from "./dettes.js?v=1";
 import { vueDepenses, initDepenses } from "./depenses.js?v=1";
+import { vueBilan, initBilan, totaux } from "./bilan.js?v=1";
 
 window.__boutikpro = true;
 
@@ -36,11 +37,12 @@ const NAV = [
   { id: "dash", l: "Tableau de bord", i: "home" }, { id: "ventes", l: "Ventes", i: "cart" },
   { id: "produits", l: "Produits", i: "box" }, { id: "clients", l: "Clients", i: "users" },
   { id: "dettes", l: "Dettes", i: "card" }, { id: "depenses", l: "Dépenses", i: "receipt" },
+  { id: "bilan", l: "Bilan", i: "trend" },
   { id: "equipe", l: "Équipe", i: "team" }, { id: "pos", l: "Caisse (POS)", i: "calc" }
 ];
 const BAS = ["dash", "ventes", "produits", "clients", "depenses"];
 
-let boutique = null, produits = [], ventes = [], ventesAll = [], depenses = [], clients = [], dettes = [], page = "dash", unsubs = [];
+let boutique = null, produits = [], ventes = [], ventesAll = [], ventes30 = [], depenses = [], clients = [], dettes = [], page = "dash", unsubs = [];
 
 const fmt = n => {
   n = Math.round((+n || 0) * 100) / 100;
@@ -49,10 +51,10 @@ const fmt = n => {
     : n.toLocaleString("fr-FR", { maximumFractionDigits: 0 }) + " FC";
 };
 const evo = (a, b) => b > 0 ? ((a - b) / b * 100) : null;
-const evoH = (a, b, txt) => {
+const evoH = (a, b) => {
   const e = evo(a, b);
-  if (e === null) return `<small>${txt}</small>`;
-  return `<span class="${e >= 0 ? "up" : "dn"}">${e >= 0 ? "▲ +" : "▼ "}${e.toFixed(1)}%</span> <small>${txt}</small>`;
+  const p = e === null ? "" : `<span class="${e >= 0 ? "up" : "dn"}">${e >= 0 ? "▲ +" : "▼ "}${e.toFixed(1)}%</span> `;
+  return `${p}<small>hier : ${fmt(b)}</small>`;
 };
 const msgErr = c => ({
   "auth/invalid-credential": "E-mail ou mot de passe incorrect.", "auth/invalid-email": "E-mail invalide.",
@@ -63,10 +65,12 @@ const msgErr = c => ({
 
 const ctx = {
   db, auth, $, esc, ic, fmt, jour,
+  render: () => render(),
   get produits() { return produits; },
   get clients() { return clients; },
   get ventes() { return ventes; },
   get ventesAll() { return ventesAll; },
+  get ventes30() { return ventes30; },
   get dettes() { return dettes; },
   get depenses() { return depenses; }
 };
@@ -115,6 +119,8 @@ function dash() {
   const dp = sum(depenses.filter(d => d.jour === j), d => d.montant), dpH = sum(depenses.filter(d => d.jour === h), d => d.montant);
   const bn = bb - dp, bnH = bbH - dpH;
   const stock = sum(produits, p => p.stock);
+  const T30 = totaux(ventes30, depenses);
+  const sg = x => x >= 0 ? "bpos" : "bneg";
 
   const days = [...Array(7)].map((_, i) => jour(i - 6));
   const tot = days.map(d => sum(ventes.filter(v => v.jour === d), v => v.total));
@@ -139,11 +145,16 @@ function dash() {
   return `<h1>Bonjour, ${esc(boutique.proprietaire)} !</h1>
   <small>Voici un aperçu de l'activité de votre boutique aujourd'hui.</small>
   <div class="cards">
-    <div class="card"><div class="kp"><div class="ic" style="background:#1fa2ff26;color:#1fa2ff">${ic("dollar", 20)}</div><small>Ventes du jour</small></div><div class="big">${fmt(ca)}</div>${evoH(ca, caH, "par rapport à hier")}</div>
-    <div class="card"><div class="kp"><div class="ic" style="background:#22d3b026;color:#22d3b0">${ic("trend", 20)}</div><small>Bénéfice brut</small></div><div class="big">${fmt(bb)}</div>${evoH(bb, bbH, "par rapport à hier")}</div>
-    <div class="card"><div class="kp"><div class="ic" style="background:#7c5cff26;color:#9b82ff">${ic("wallet", 20)}</div><small>Bénéfice net</small></div><div class="big">${fmt(bn)}</div>${evoH(bn, bnH, "après dépenses")}</div>
+    <div class="card"><div class="kp"><div class="ic" style="background:#1fa2ff26;color:#1fa2ff">${ic("dollar", 20)}</div><small>Ventes du jour</small></div><div class="big">${fmt(ca)}</div>${evoH(ca, caH)}</div>
+    <div class="card"><div class="kp"><div class="ic" style="background:#22d3b026;color:#22d3b0">${ic("trend", 20)}</div><small>Bénéfice brut</small></div><div class="big">${fmt(bb)}</div>${evoH(bb, bbH)}</div>
+    <div class="card"><div class="kp"><div class="ic" style="background:#7c5cff26;color:#9b82ff">${ic("wallet", 20)}</div><small>Bénéfice net</small></div><div class="big">${fmt(bn)}</div>${evoH(bn, bnH)}</div>
     <div class="card"><div class="kp"><div class="ic" style="background:#ffa94d26;color:#ffa94d">${ic("box", 20)}</div><small>Stock total</small></div><div class="big">${stock.toLocaleString("fr-FR")}</div><small>produits en stock</small></div>
   </div>
+  <div class="card"><div class="hd"><h3>Bilan des 30 derniers jours</h3></div>
+    <div class="bl"><span>Bénéfice total</span><b class="${sg(T30.ben)}">${fmt(T30.ben)}</b></div>
+    <div class="bl"><span>Dépenses</span><b class="bneg">− ${fmt(T30.dep)}</b></div>
+    <div class="bl fort"><span>Reste</span><b class="${sg(T30.net)}">${fmt(T30.net)}</b></div>
+    <button class="btn" data-a="go" data-p="bilan">Voir le bilan détaillé</button></div>
   <div class="g2">
     <div class="card"><div class="hd"><h3>Évolution des ventes</h3><small>7 derniers jours</small></div><div class="chart">${bars}</div></div>
     <div class="card"><div class="hd"><h3 class="ttl"><span style="color:var(--o)">${ic("award", 18)}</span>Top produits</h3></div>
@@ -183,6 +194,7 @@ function render() {
     : page === "pos" ? vuePOS(ctx)
     : page === "dettes" ? vueDettes(ctx)
     : page === "depenses" ? vueDepenses(ctx)
+    : page === "bilan" ? vueBilan(ctx)
     : bientot();
   document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === page));
   scrollTo(0, y);
@@ -204,7 +216,7 @@ const A = {
     alert("Paramètres enregistrés.");
   }
 };
-Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx));
+Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx), initBilan(ctx));
 
 /* Lance une action ; si elle demande une confirmation, affiche la fenêtre stylée. */
 async function lancer(nom, d) {
@@ -230,7 +242,7 @@ document.addEventListener("click", async e => {
 });
 
 /* ---------- Données en direct ---------- */
-function stop() { unsubs.forEach(u => u()); unsubs = []; boutique = null; produits = []; ventes = []; ventesAll = []; depenses = []; clients = []; dettes = []; }
+function stop() { unsubs.forEach(u => u()); unsubs = []; boutique = null; produits = []; ventes = []; ventesAll = []; ventes30 = []; depenses = []; clients = []; dettes = []; }
 function start(uid) {
   stop();
   const base = doc(db, "boutiques", uid);
@@ -239,9 +251,11 @@ function start(uid) {
   unsubs = [
     onSnapshot(base, s => { boutique = s.exists() ? s.data() : null; render(); }, err),
     onSnapshot(collection(base, "produits"), s => { produits = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
-    onSnapshot(query(collection(base, "ventes"), where("jour", ">=", since)), s => {
-      ventesAll = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    onSnapshot(query(collection(base, "ventes"), where("jour", ">=", since30)), s => {
+      const t = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      ventesAll = t.filter(v => v.jour >= since);
       ventes = ventesAll.filter(v => !v.annulee);
+      ventes30 = t.filter(v => !v.annulee);
       render();
     }, err),
     onSnapshot(query(collection(base, "depenses"), where("jour", ">=", since30)), s => { depenses = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
