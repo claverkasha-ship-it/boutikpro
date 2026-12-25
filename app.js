@@ -1,9 +1,9 @@
 import "./ui.js?v=1";
-import { ask } from "./ui.js?v=1";
+import { ask, notify } from "./ui.js?v=1";
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, query, where, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { ic, remplirIcones } from "./icons.js?v=1";
+import { getFirestore, doc, getDoc, collection, query, where, orderBy, limit, onSnapshot, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { ic, remplirIcones } from "./icons.js?v=2";
 import { vueProduits, initProduits } from "./produits.js?v=1";
 import { vueClients, initClients } from "./clients.js?v=1";
 import { vuePOS, vueVentes, initPOS } from "./pos.js?v=2";
@@ -11,6 +11,7 @@ import { vueDettes, initDettes } from "./dettes.js?v=1";
 import { vueDepenses, initDepenses } from "./depenses.js?v=1";
 import { vueBilan, initBilan, totaux } from "./bilan.js?v=1";
 import { vueEquipe, initEquipe } from "./equipe.js?v=1";
+import { vueEnLigne, initEnLigne, planifierSynchro } from "./enligne.js?v=1";
 
 window.__boutikpro = true;
 
@@ -45,12 +46,13 @@ const NAV = [
   { id: "produits", l: "Produits", i: "box" }, { id: "clients", l: "Clients", i: "users" },
   { id: "dettes", l: "Dettes", i: "card" }, { id: "depenses", l: "Dépenses", i: "receipt" },
   { id: "bilan", l: "Bilan", i: "trend" },
+  { id: "enligne", l: "Boutique en ligne", i: "globe" },
   { id: "equipe", l: "Équipe", i: "team" }, { id: "pos", l: "Caisse (POS)", i: "calc" }
 ];
 const ROLE_LIB = { proprio: "Propriétaire", gerant: "Gérant", caissier: "Caissier" };
 
 let boutiqueId = null, role = "proprio", moi = "";
-let boutique = null, produits = [], ventes = [], ventesAll = [], ventes30 = [], depenses = [], clients = [], dettes = [], membres = [], page = "dash", unsubs = [];
+let boutique = null, produits = [], ventes = [], ventesAll = [], ventes30 = [], depenses = [], clients = [], dettes = [], membres = [], vitrine = [], commandes = [], page = "dash", unsubs = [];
 
 const peut = id => {
   if (role === "proprio") return true;
@@ -100,6 +102,7 @@ const ctx = {
   db, $, esc, ic, fmt, jour, creerCompte,
   render: () => render(),
   get auth() { return { currentUser: { uid: boutiqueId } }; },
+  get boutique() { return boutique; },
   get produits() { return produits; },
   get clients() { return clients; },
   get ventes() { return ventes; },
@@ -107,7 +110,9 @@ const ctx = {
   get ventes30() { return ventes30; },
   get dettes() { return dettes; },
   get depenses() { return depenses; },
-  get membres() { return membres; }
+  get membres() { return membres; },
+  get vitrine() { return vitrine; },
+  get commandes() { return commandes; }
 };
 
 /* ---------- Connexion / inscription ---------- */
@@ -234,6 +239,7 @@ function render() {
     : page === "depenses" ? vueDepenses(ctx)
     : page === "bilan" ? vueBilan(ctx)
     : page === "equipe" ? vueEquipe(ctx)
+    : page === "enligne" ? vueEnLigne(ctx)
     : bientot();
   document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === page));
   scrollTo(0, y);
@@ -257,7 +263,7 @@ const A = {
     alert("Paramètres enregistrés.");
   }
 };
-Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx), initBilan(ctx), initEquipe(ctx));
+Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx), initBilan(ctx), initEquipe(ctx), initEnLigne(ctx));
 
 /* Lance une action ; si elle demande une confirmation, affiche la fenêtre stylée. */
 async function lancer(nom, d) {
@@ -285,16 +291,17 @@ document.addEventListener("click", async e => {
 /* ---------- Données en direct ---------- */
 function stop() {
   unsubs.forEach(u => u()); unsubs = [];
-  boutique = null; produits = []; ventes = []; ventesAll = []; ventes30 = []; depenses = []; clients = []; dettes = []; membres = [];
+  boutique = null; produits = []; ventes = []; ventesAll = []; ventes30 = []; depenses = []; clients = []; dettes = []; membres = []; vitrine = []; commandes = [];
 }
 function start(bid) {
   stop();
   const base = doc(db, "boutiques", bid);
   const err = e => { $("v").innerHTML = '<div class="card vide">' + esc(msgErr(e.code)) + "</div>"; };
   const since = jour(-6), since30 = jour(-29);
+  let premiereCmd = true;
   unsubs = [
-    onSnapshot(base, s => { boutique = s.exists() ? s.data() : null; render(); }, err),
-    onSnapshot(collection(base, "produits"), s => { produits = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
+    onSnapshot(base, s => { boutique = s.exists() ? s.data() : null; render(); planifierSynchro(ctx); }, err),
+    onSnapshot(collection(base, "produits"), s => { produits = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); planifierSynchro(ctx); }, err),
     onSnapshot(query(collection(base, "ventes"), where("jour", ">=", since30)), s => {
       const t = s.docs.map(d => ({ id: d.id, ...d.data() }));
       ventesAll = t.filter(v => v.jour >= since);
@@ -305,6 +312,17 @@ function start(bid) {
     onSnapshot(collection(base, "clients"), s => { clients = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, err),
     onSnapshot(query(collection(base, "ventes"), where("reste", ">", 0)), s => {
       dettes = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe)));
+      render();
+    }, err),
+    onSnapshot(collection(base, "vitrine"), s => { vitrine = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); planifierSynchro(ctx); }, err),
+    onSnapshot(query(collection(base, "commandes"), orderBy("creeLe", "desc"), limit(30)), s => {
+      if (!premiereCmd) {
+        s.docChanges().forEach(ch => {
+          if (ch.type === "added") { const o = ch.doc.data(); notify("Nouvelle commande de " + o.nom + " : " + fmt(o.total), "ok"); }
+        });
+      }
+      premiereCmd = false;
+      commandes = s.docs.map(d => ({ id: d.id, ...d.data() }));
       render();
     }, err)
   ];
