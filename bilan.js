@@ -1,7 +1,6 @@
+import { assurerPeriode, barrePeriode, ventesP, depensesP, periode, periodePrete, periodeErreur, listeJours } from "./periode.js?v=1";
+
 const CSS = `
-.btabs{display:flex;background:#0a1428;border-radius:12px;padding:4px;gap:4px;margin-bottom:12px}
-.btabs button{flex:1;border:0;background:none;color:var(--m);padding:10px 4px;border-radius:9px;font-weight:700;font-size:13px;font-family:inherit}
-.btabs button.on{background:var(--line);color:var(--t)}
 .bl{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
 .bl:first-child{border-top:0}
 .bl span{color:var(--m);font-size:14px}
@@ -40,49 +39,47 @@ export const totaux = (vs, ds) => {
   return { ca, cout, ben: r2(ca - cout), dep, net: r2(ca - cout - dep) };
 };
 
-let periode = "auj", styleOk = false;
+let styleOk = false;
 
-function listeJours(c, p) {
-  if (p === "auj") return [c.jour(0)];
-  if (p === "hier") return [c.jour(-1)];
-  const n = p === "7" ? 7 : 30;
-  return [...Array(n)].map((_, i) => c.jour(i - (n - 1)));
-}
-const libCourt = j => j.slice(8) + "/" + j.slice(5, 7);
-function libJour(c, j) {
-  if (j === c.jour(0)) return "Aujourd'hui";
-  if (j === c.jour(-1)) return "Hier";
-  const [y, m, d] = j.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+const libCourt = j => j.length === 7 ? j.slice(5) + "/" + j.slice(2, 4) : j.slice(8) + "/" + j.slice(5, 7);
+function libCle(k, mois) {
+  const [y, m, d] = (mois ? k + "-01" : k).split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", mois ? { month: "long", year: "numeric" } : { weekday: "long", day: "numeric", month: "long" });
 }
 
 export function vueBilan(c) {
-  const jrs = listeJours(c, periode), set = new Set(jrs);
-  const vs = c.ventes30.filter(v => set.has(v.jour));
-  const ds = c.depenses.filter(d => set.has(d.jour));
+  assurerPeriode(c);
+  const tete = "<h1>Bilan</h1>" + barrePeriode();
+  if (periodeErreur()) return tete + `<div class="card vide">Chargement impossible : ${c.esc(periodeErreur())}</div>`;
+  if (!periodePrete()) return tete + '<div class="card vide">Chargement…</div>';
+
+  const pr = periode();
+  const vs = ventesP().filter(v => !v.annulee), ds = depensesP();
   const T = totaux(vs, ds);
   const marge = T.ca > 0 ? Math.round(T.ben / T.ca * 100) : 0;
-  const par = jrs.map(j => {
-    const v = vs.filter(x => x.jour === j);
-    return { j, n: v.length, ...totaux(v, ds.filter(d => d.jour === j)) };
-  });
   const cl = x => x >= 0 ? "bpos" : "bneg";
 
-  const tabs = [["auj", "Aujourd'hui"], ["hier", "Hier"], ["7", "7 jours"], ["30", "30 jours"]]
-    .map(([k, l]) => `<button class="${periode === k ? "on" : ""}" data-a="bper" data-per="${k}">${l}</button>`).join("");
+  const jrs = listeJours(pr.from, pr.to);
+  const mois = jrs.length > 62;
+  const cleDe = j => mois ? String(j).slice(0, 7) : j;
+  const cles = mois ? [...new Set(jrs.map(j => j.slice(0, 7)))] : jrs;
+  const gv = {}, gd = {};
+  vs.forEach(v => { const k = cleDe(v.jour); (gv[k] = gv[k] || []).push(v); });
+  ds.forEach(d => { const k = cleDe(d.jour); (gd[k] = gd[k] || []).push(d); });
+  const par = cles.map(k => ({ k, n: (gv[k] || []).length, ...totaux(gv[k] || [], gd[k] || []) }));
 
   let graph = "", liste = "";
-  if (jrs.length > 1) {
+  if (cles.length > 1) {
     const mx = Math.max(...par.map(x => Math.abs(x.net)), 1);
-    graph = `<div class="card"><div class="hd"><h3>Reste par jour</h3><small>${libCourt(jrs[0])} → ${libCourt(jrs[jrs.length - 1])}</small></div>
+    graph = `<div class="card"><div class="hd"><h3>Reste ${mois ? "par mois" : "par jour"}</h3><small>${libCourt(cles[0])} → ${libCourt(cles[cles.length - 1])}</small></div>
       <div class="bch">${par.map(x => {
         const h = Math.round(Math.abs(x.net) / mx * 100);
         return `<div class="bcol"><div class="bup">${x.net > 0 ? `<i style="height:${h}%"></i>` : ""}</div><div class="bdn">${x.net < 0 ? `<i style="height:${h}%"></i>` : ""}</div></div>`;
       }).join("")}</div></div>`;
     const act = par.filter(x => x.ca > 0 || x.dep > 0).reverse();
     liste = act.length
-      ? `<h3 style="margin:14px 0 8px">Détail par jour</h3>` + act.map(x =>
-          `<div class="bd"><div class="in"><b>${c.esc(libJour(c, x.j))}</b>
+      ? `<h3 style="margin:14px 0 8px">Détail ${mois ? "par mois" : "par jour"}</h3>` + act.map(x =>
+          `<div class="bd"><div class="in"><b>${c.esc(libCle(x.k, mois))}</b>
             <small>Ventes ${c.fmt(x.ca)} · ${x.n} vente${x.n > 1 ? "s" : ""}</small>
             <small>Bénéfice ${c.fmt(x.ben)} · Dépenses ${c.fmt(x.dep)}</small></div>
             <div class="bv ${cl(x.net)}">${c.fmt(x.net)}</div></div>`).join("")
@@ -91,8 +88,7 @@ export function vueBilan(c) {
 
   const dettesTot = somme(c.dettes, v => v.reste);
 
-  return `<h1>Bilan</h1>
-  <div class="btabs">${tabs}</div>
+  return `${tete}
   <div class="card">
     <div class="bl"><span>Ventes</span><b>${c.fmt(T.ca)}</b></div>
     <div class="bl"><span>Coût d'achat des produits vendus</span><b>− ${c.fmt(T.cout)}</b></div>
@@ -105,17 +101,15 @@ export function vueBilan(c) {
     <div class="card"><small>Marge bénéficiaire</small><b>${marge}%</b></div>
   </div>
   ${graph}${liste}
-  <div class="bnote">Le bénéfice compte aussi les ventes à crédit, même si elles ne sont pas encore payées. Dettes encore à encaisser : <b>${c.fmt(dettesTot)}</b>.</div>`;
+  <div class="bnote">Le bénéfice compte aussi les ventes à crédit, même si elles ne sont pas encore payées. Dettes encore à encaisser (toutes périodes) : <b>${c.fmt(dettesTot)}</b>.</div>`;
 }
 
-export function initBilan(c) {
+export function initBilan() {
   if (!styleOk) {
     const s = document.createElement("style");
     s.textContent = CSS;
     document.head.appendChild(s);
     styleOk = true;
   }
-  return {
-    bper: d => { periode = d.per; c.render(); }
-  };
+  return {};
 }
