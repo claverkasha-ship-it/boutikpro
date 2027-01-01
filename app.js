@@ -10,13 +10,15 @@ import { demarrer, arreter } from "./donnees.js?v=1";
 import { vueAccueil, vueParams } from "./accueil.js?v=1";
 import { vueProduits, initProduits } from "./produits.js?v=1";
 import { vueClients, initClients } from "./clients.js?v=1";
-import { vuePOS, vueVentes, initPOS } from "./pos.js?v=2";
+import { vuePOS, initPOS } from "./pos.js?v=2";
+import { vueVentes, initVentes } from "./ventes.js?v=1";
 import { vueDettes, initDettes } from "./dettes.js?v=1";
-import { vueDepenses, initDepenses } from "./depenses.js?v=1";
-import { vueBilan, initBilan } from "./bilan.js?v=1";
+import { vueDepenses, initDepenses } from "./depenses.js?v=2";
+import { vueBilan, initBilan } from "./bilan.js?v=2";
 import { vueEquipe, initEquipe } from "./equipe.js?v=1";
 import { vueEnLigne, initEnLigne, planifierSynchro } from "./enligne.js?v=1";
-import { vueCommandes, initCommandes, nbNouvelles } from "./commandes.js?v=1";
+import { vueCommandes, initCommandes } from "./commandes.js?v=1";
+import { initPeriode, arreterPeriode, assurerPeriode, barrePeriode, periode, ventesP, depensesP, commandesP, fusion } from "./periode.js?v=1";
 
 window.__boutikpro = true;
 
@@ -65,18 +67,18 @@ const ctx = {
   get produits() { return E.produits; },
   get clients() { return E.clients; },
   get ventes() { return E.ventes; },
-  get ventesAll() { return E.ventesAll; },
+  get ventesAll() { return fusion(ventesP(), E.ventesAll); },
   get ventes30() { return E.ventes30; },
   get dettes() { return E.dettes; },
   get depenses() { return E.depenses; },
   get membres() { return E.membres; },
   get vitrine() { return E.vitrine; },
-  get commandes() { return E.commandes; }
+  get commandes() { return fusion(commandesP(), E.commandes).sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe))); }
 };
 
 const badge = '<i class="nb hide" data-nb="commandes"></i>';
 function majBadge() {
-  const n = nbNouvelles(ctx);
+  const n = ctx.commandes.filter(o => o.statut === "nouvelle").length;
   document.querySelectorAll('[data-nb="commandes"]').forEach(e => {
     e.textContent = n > 99 ? "99+" : n;
     e.classList.toggle("hide", !n);
@@ -88,6 +90,15 @@ function buildNav() {
   $("bot").innerHTML = B.map(id => { const n = NAV.find(x => x.id === id); return `<button data-a="go" data-p="${id}"><span>${ic(n.i, 22)}</span>${id === "dash" ? "Accueil" : id === "pos" ? "Caisse" : n.l}${id === "commandes" ? badge : ""}</button>`; }).join("") +
     `<button data-a="plus"><span>${ic("more", 22)}</span>Plus</button>`;
   majBadge();
+}
+
+/* Page Commandes : barre de période, et uniquement les commandes de la période */
+function vueCmd() {
+  assurerPeriode(ctx);
+  const pr = periode();
+  const liste = ctx.commandes.filter(o => o.jour >= pr.from && o.jour <= pr.to);
+  const h = vueCommandes({ ...ctx, commandes: liste }).replace("Les 30 dernières commandes sont affichées.", "");
+  return h.replace("</h1>", "</h1>" + barrePeriode());
 }
 
 function render() {
@@ -103,7 +114,7 @@ function render() {
     : p === "produits" ? vueProduits(ctx)
     : p === "clients" ? vueClients(ctx)
     : p === "ventes" ? vueVentes(ctx)
-    : p === "commandes" ? vueCommandes(ctx)
+    : p === "commandes" ? vueCmd()
     : p === "pos" ? vuePOS(ctx)
     : p === "dettes" ? vueDettes(ctx)
     : p === "depenses" ? vueDepenses(ctx)
@@ -133,7 +144,7 @@ const A = {
     alert("Paramètres enregistrés.");
   }
 };
-Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initDettes(ctx), initDepenses(ctx), initBilan(ctx), initEquipe(ctx), initEnLigne(ctx), initCommandes(ctx));
+Object.assign(A, initProduits(ctx), initClients(ctx), initPOS(ctx), initVentes(ctx), initDettes(ctx), initDepenses(ctx), initBilan(ctx), initEquipe(ctx), initEnLigne(ctx), initCommandes(ctx), initPeriode(ctx));
 
 /* Lance une action ; si elle demande une confirmation, affiche la fenêtre stylée. */
 async function lancer(nom, d) {
@@ -161,6 +172,7 @@ document.addEventListener("click", async e => {
 onAuthStateChanged(auth, async user => {
   if (!user) {
     arreter();
+    arreterPeriode();
     document.body.classList.remove("r-proprio", "r-gerant", "r-caissier");
     $("app").classList.add("hide"); $("auth").classList.remove("hide");
     return;
