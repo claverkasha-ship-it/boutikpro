@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getFirestore, collection, getDocs, addDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const db = getFirestore(initializeApp({
   apiKey: "AIzaSyCB2AxXf82fk3GO2uAOdLOmTN62EK83dmk",
@@ -16,7 +16,7 @@ const bid = (new URLSearchParams(location.search).get("b") || "").trim();
 
 const ICO = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>';
 
-let profil = null, produits = [], panier = {}, rech = "", mode = "livraison", paiement = "livraison", occupe = false;
+let profil = null, produits = [], panier = {}, rech = "", mode = "livraison", paiement = "livraison", occupe = false, tOuvert = 0;
 const f = { nom: "", tel: "", adresse: "", note: "" };
 
 const fmt = n => {
@@ -39,6 +39,10 @@ const waNum = t => {
 const jourLocal = () => {
   const d = new Date();
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+};
+const jourUTC = () => {
+  const d = new Date();
+  return d.getUTCFullYear() + "-" + (d.getUTCMonth() + 1) + "-" + d.getUTCDate();
 };
 
 const lignes = () => Object.entries(panier).map(([id, q]) => {
@@ -72,6 +76,7 @@ function feuille() {
     <b class="lt">${fmt(l.qte * l.prix)}</b></div>`).join("");
   return `<div id="v-form"><h3>Votre commande</h3>${lh || '<div class="vide">Le panier est vide.</div>'}
     <div class="vtot"><span>Total</span><b>${fmt(t)}</b></div>
+    <input id="f-site" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <label>Votre nom</label><input id="f-nom" maxlength="60" autocomplete="name" value="${esc(f.nom)}">
     <label>Téléphone (WhatsApp)</label><input id="f-tel" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" value="${esc(f.tel)}">
     <label>Réception</label>
@@ -116,13 +121,16 @@ const A = {
     if (!Object.keys(panier).length) fermer();
     maj();
   },
-  ouvrir: () => { $("vshc").innerHTML = feuille(); $("vsheet").classList.remove("hide"); },
+  ouvrir: () => { tOuvert = Date.now(); $("vshc").innerHTML = feuille(); $("vsheet").classList.remove("hide"); },
   fermer,
   mode: d => { lire(); mode = d.m; maj(); },
   pay: d => { lire(); paiement = d.m; maj(); },
   envoyer: async () => {
     if (occupe) return;
     lire();
+    const piege = $("f-site");
+    if (piege && piege.value) { erreurForm("Envoi impossible."); return; }
+    if (Date.now() - tOuvert < 3000) { erreurForm("Patiente quelques secondes, puis réessaie."); return; }
     const ls = lignes();
     if (!ls.length) { erreurForm("Le panier est vide."); return; }
     const nom = f.nom.trim().replace(/\s+/g, " ");
@@ -141,8 +149,22 @@ const A = {
     occupe = true;
     const b = $("v-ok"); if (b) b.disabled = true;
     try {
-      const ref = await addDoc(collection(db, "boutiques", bid, "commandes"), data);
-      const num = ref.id.slice(0, 6).toUpperCase();
+      /* Au plus 3 commandes par numéro et par jour : on essaie les places 1, 2 puis 3 */
+      const jr = jourUTC();
+      let place = 0;
+      for (let n = 1; n <= 3 && !place; n++) {
+        try {
+          await setDoc(doc(db, "boutiques", bid, "commandes", tel + "_" + jr + "_" + n), data);
+          place = n;
+        } catch (e) {
+          if (e.code !== "permission-denied") throw e;
+        }
+      }
+      if (!place) {
+        erreurForm("Limite atteinte : 3 commandes par jour avec ce numéro. Écris directement à la boutique sur WhatsApp.");
+        return;
+      }
+      const num = tel.slice(-4) + "-" + place;
       const msg = "Bonjour, je viens de passer la commande n° " + num + " sur Boutikpro.\n" +
         ls.map(l => "• " + l.qte + " × " + l.nom + " : " + fmt(l.qte * l.prix)).join("\n") +
         "\nTotal : " + fmt(t) + "\nNom : " + nom + "\nTéléphone : " + tel + "\n" +
@@ -186,7 +208,6 @@ async function charger() {
     produits = tous.filter(x => x.id !== "_profil");
     document.title = profil.nom + " · Boutique en ligne";
     $("vnom").textContent = profil.nom;
-    const w = waNum(profil.telephone);
     $("vtel").innerHTML = profil.telephone ? `<a href="tel:${esc(String(profil.telephone).replace(/[^0-9+]/g, ""))}">${esc(profil.telephone)}</a>` : "";
     $("vm").innerHTML = `<div class="vs"><span>🔎</span><input id="vq" placeholder="Rechercher un produit"></div><div id="vg" class="vg">${grille()}</div>`;
     maj();
