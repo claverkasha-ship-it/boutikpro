@@ -37,5 +37,6 @@ export const msgErr = c => ({
   "auth/invalid-credential": "E-mail ou mot de passe incorrect.", "auth/invalid-email": "E-mail invalide.",
   "auth/email-already-in-use": "Cet e-mail a déjà un compte.", "auth/weak-password": "Mot de passe trop court (6 caractères minimum).",
   "auth/network-request-failed": "Pas de connexion internet.", "auth/too-many-requests": "Trop d'essais. Réessaie plus tard.",
-  "permission-denied": "Accès refusé : vérifie les règles de sécurité."
+  "permission-denied": "Accès refusé : vérifie les règles de sécurité.",
+  "unavailable": "Pas de connexion internet. Vérifie ton réseau."
 }[c] || "Erreur : " + c);
