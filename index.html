@@ -10,10 +10,24 @@
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css?v=2">
 <link rel="stylesheet" href="stable.css?v=1">
+<style>
+#splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 20% 0%,#12305a,#0a1020 60%);color:#e8eefc;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#splash .sp{width:76px;height:76px;border-radius:22px;background:linear-gradient(135deg,#1fa2ff,#22d3b0);display:grid;place-items:center;color:#fff;box-shadow:0 10px 30px #1fa2ff55}
+#splash b{font-size:28px}
+#splash b span{background:linear-gradient(135deg,#1fa2ff,#22d3b0);-webkit-background-clip:text;background-clip:text;color:transparent}
+#splash .spin{width:26px;height:26px;border:3px solid #1c2b4a;border-top-color:#1fa2ff;border-radius:50%;animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+</style>
 </head>
 <body>
 
-<section id="auth">
+<div id="splash">
+  <div class="sp"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></div>
+  <b>Boutik<span>pro</span></b>
+  <div class="spin"></div>
+</div>
+
+<section id="auth" class="hide">
   <div class="ac">
     <div class="brand"><div class="lg" data-ic="cart" data-s="24"></div><div><b>Boutik<span class="pro">pro</span></b><small>Votre boutique, vos résultats</small></div></div>
     <div class="tabs"><button id="tl" class="on">Connexion</button><button id="tr">Créer ma boutique</button></div>
@@ -79,6 +93,16 @@ setTimeout(function () {
     document.body.appendChild(d);
   }
 }, 4000);
+/* Secours : si l'écran de démarrage reste trop longtemps, on affiche la connexion */
+setTimeout(function () {
+  var s = document.getElementById("splash");
+  if (s) {
+    s.remove();
+    var a = document.getElementById("auth");
+    var p = document.getElementById("app");
+    if (a && p && p.classList.contains("hide")) a.classList.remove("hide");
+  }
+}, 12000);
 </script>
 </body>
 </html>
