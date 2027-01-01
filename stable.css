@@ -1,0 +1,25 @@
+/* Affichage stable : pas de zoom, pas de défilement horizontal */
+html{overflow-x:hidden;touch-action:pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:clip;touch-action:pan-y;overscroll-behavior-x:none;max-width:100vw}
+#app,#auth,.wrap,main{max-width:100vw;min-width:0}
+.card,.pbar,.pch,.cards>*,.g2>*,.esum>*,.bsub>*{min-width:0}
+img,svg,video{max-width:100%}
+input,select,textarea{max-width:100%}
+
+/* Grilles qui ne dépassent jamais l'écran */
+body .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+body .g2{grid-template-columns:minmax(0,1fr)}
+body .esum{grid-template-columns:repeat(3,minmax(0,1fr))}
+body .bsub{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:900px){
+  body .cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body .g2{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+}
+
+/* Champs de dates de la période */
+body .pdt{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+body .pdt label{display:block;min-width:0;max-width:100%}
+body .pdt input{width:100%;min-width:0;max-width:100%;font-size:13px;padding:9px 6px}
+
+/* Barre du bas toujours fixe */
+#bot{position:fixed;left:0;right:0;bottom:0;width:100%;transform:translateZ(0)}
