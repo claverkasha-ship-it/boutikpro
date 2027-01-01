@@ -1,4 +1,4 @@
-import { doc, collection, runTransaction, updateDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { doc, collection, runTransaction, updateDoc, deleteDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { notify } from "./ui.js?v=1";
 
 const STAT = { nouvelle: "Nouvelle", confirmee: "Confirmée", livree: "Livrée", annulee: "Annulée" };
@@ -24,6 +24,7 @@ const CSS = `
 .mact .btn,.mact a.btn{margin:0;padding:11px;font-size:14px;flex:1;min-width:110px;width:auto;text-align:center;text-decoration:none;display:block}
 .mg{background:#16264a!important;box-shadow:none!important}
 .mr{background:linear-gradient(135deg,#ff5d73,#e0405a)!important;box-shadow:none!important}
+body.r-caissier [data-a="msupp"],body.r-caissier [data-a="msuppall"]{display:none!important}
 #sheet .sh{max-height:92vh;overflow:auto}
 `;
 
@@ -37,6 +38,11 @@ const waNum = t => {
   let d = String(t || "").replace(/\D/g, "");
   if (d.startsWith("0") && d.length === 10) d = "243" + d.slice(1);
   return d;
+};
+/* Numéro affiché : 4 derniers chiffres du téléphone + numéro du jour (ancien format : début de l'identifiant) */
+const numDe = o => {
+  const p = String(o.id).split("_");
+  return p.length === 3 ? p[0].slice(-4) + "-" + p[2] : String(o.id).slice(0, 6).toUpperCase();
 };
 
 export const nbNouvelles = c => c.commandes.filter(o => o.statut === "nouvelle").length;
@@ -53,7 +59,7 @@ function calcul(c, o) {
 }
 
 function carte(c, o) {
-  const num = String(o.id).slice(0, 6).toUpperCase();
+  const num = numDe(o);
   const d = new Date(o.creeLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const lg = (o.lignes || []).map(l => `<div class="ml"><span>${+l.qte || 0} × ${c.esc(l.nom)}</span><b>${c.fmt((+l.qte || 0) * (+l.pu || 0))}</b></div>`).join("");
   const nomB = c.boutique ? c.boutique.nom : "la boutique";
@@ -65,6 +71,8 @@ function carte(c, o) {
     act = `<button class="btn" data-a="mliv" data-id="${c.esc(o.id)}">Livrer et encaisser</button><button class="btn mr" data-a="mcan" data-id="${c.esc(o.id)}">Annuler</button>`;
   } else if (o.statut === "livree") {
     act = "<small>Vente enregistrée dans la page Ventes.</small>";
+  } else if (o.statut === "annulee") {
+    act = `<button class="btn mr" data-a="msupp" data-id="${c.esc(o.id)}">Supprimer</button>`;
   }
   return `<div class="card">
     <div class="mh"><b>${c.esc(o.nom)}</b><span class="mtag ${c.esc(o.statut)}">${c.esc(STAT[o.statut] || o.statut)}</span></div>
@@ -81,9 +89,12 @@ function carte(c, o) {
 export function vueCommandes(c) {
   const cnt = k => c.commandes.filter(o => o.statut === k).length;
   const tabs = ONGLETS.map(([k, l]) => `<button class="${filtre === k ? "on" : ""}" data-a="mtab" data-f="${k}">${l}${cnt(k) ? " (" + cnt(k) + ")" : ""}</button>`).join("");
-  const items = c.commandes.filter(o => o.statut === filtre).map(o => carte(c, o)).join("");
+  const liste = c.commandes.filter(o => o.statut === filtre);
+  const items = liste.map(o => carte(c, o)).join("");
+  const nettoyer = filtre === "annulee" && liste.length
+    ? `<button class="btn mr" style="margin:0 0 12px" data-a="msuppall">Supprimer toutes les annulées (${liste.length})</button>` : "";
   return `<h1>Commandes</h1><div class="mtabs">${tabs}</div>
-  ${items || '<div class="card vide">Aucune commande dans cette catégorie.</div>'}
+  ${nettoyer}${items || '<div class="card vide">Aucune commande dans cette catégorie.</div>'}
   <small>Les 30 dernières commandes sont affichées.</small>`;
 }
 
@@ -114,6 +125,24 @@ export function initCommandes(c) {
       if (!confirm("Annuler la commande de " + o.nom + " ?\nLe client ne sera pas prévenu automatiquement.")) return;
       await updateDoc(cmdRef(d.id), { statut: "annulee", annuleeLe: new Date().toISOString() });
       notify("Commande annulée.", "ok");
+    },
+
+    msupp: async d => {
+      const o = c.commandes.find(x => x.id === d.id);
+      if (!o || o.statut !== "annulee") return;
+      if (!confirm("Supprimer définitivement la commande de " + o.nom + " ?")) return;
+      await deleteDoc(cmdRef(d.id));
+      notify("Commande supprimée.", "ok");
+    },
+
+    msuppall: async () => {
+      const l = c.commandes.filter(o => o.statut === "annulee");
+      if (!l.length) return;
+      if (!confirm("Supprimer définitivement les " + l.length + " commandes annulées ?")) return;
+      const lot = writeBatch(c.db);
+      l.slice(0, 400).forEach(o => lot.delete(cmdRef(o.id)));
+      await lot.commit();
+      notify("Commandes annulées supprimées.", "ok");
     },
 
     mliv: d => {
