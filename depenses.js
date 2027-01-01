@@ -1,4 +1,6 @@
 import { doc, collection, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { notify } from "./ui.js?v=1";
+import { assurerPeriode, barrePeriode, depensesP, periode, periodePrete, periodeErreur, nbJours } from "./periode.js?v=1";
 
 const CATS = ["Loyer", "Transport", "Salaires", "Électricité et eau", "Téléphone et internet", "Achat de matériel", "Taxes et impôts", "Autres"];
 const COUL = ["#1fa2ff", "#22d3b0", "#7c5cff", "#ffa94d", "#ff5d73", "#9b82ff", "#f5d04d", "#8fa1c4"];
@@ -30,7 +32,6 @@ const CSS = `
 .eit .in small{display:block;word-break:break-word}
 .em{color:var(--r);font-size:14px;white-space:nowrap}
 .eic{width:34px;height:34px;border:0;border-radius:10px;background:#16264a;color:var(--t);display:grid;place-items:center;flex:none}
-.toast{position:fixed;left:50%;transform:translateX(-50%);top:16px;background:var(--g);color:#06231d;padding:10px 16px;border-radius:12px;font-weight:700;z-index:99;max-width:90vw;text-align:center}
 #sheet .sh{max-height:92vh;overflow:auto}
 `;
 
@@ -40,37 +41,32 @@ const coul = cat => COUL[Math.max(0, CATS.indexOf(cat))] || COUL[COUL.length - 1
 
 let editId = null, occupe = false, styleOk = false;
 
-function toast(msg) {
-  const t = document.createElement("div");
-  t.className = "toast";
-  t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2600);
-}
-
 function libJour(c, j) {
   if (j === c.jour(0)) return "Aujourd'hui";
   if (j === c.jour(-1)) return "Hier";
   const [y, m, d] = j.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
 export function vueDepenses(c) {
-  const L = c.depenses;
-  const j = c.jour(0), j7 = c.jour(-6);
-  const tj = somme(L.filter(d => d.jour === j));
-  const t7 = somme(L.filter(d => d.jour >= j7));
-  const t30 = somme(L);
+  assurerPeriode(c);
+  const entete = `<div class="etop"><h1>Dépenses</h1><button class="btn ebtn" data-a="eadd">${ico("plus")}Ajouter</button></div>` + barrePeriode();
+  if (periodeErreur()) return entete + `<div class="card vide">Chargement impossible : ${c.esc(periodeErreur())}</div>`;
+  if (!periodePrete()) return entete + '<div class="card vide">Chargement…</div>';
+
+  const L = depensesP(), pr = periode();
+  const total = somme(L), nb = L.length;
+  const moy = r2(total / Math.max(1, nbJours(pr.from, pr.to)));
 
   const par = {};
   L.forEach(d => { const k = d.categorie || "Autres"; par[k] = r2((par[k] || 0) + (+d.montant || 0)); });
   const cats = Object.entries(par).sort((a, b) => b[1] - a[1]);
   const catH = cats.length
     ? cats.map(([k, v]) => {
-        const p = t30 > 0 ? Math.round(v / t30 * 100) : 0;
+        const p = total > 0 ? Math.round(v / total * 100) : 0;
         return `<div class="ecat"><div class="l"><span>${c.esc(k)}</span><b>${c.fmt(v)} · ${p}%</b></div><div class="ebar"><i style="width:${p}%;background:${coul(k)}"></i></div></div>`;
       }).join("")
-    : '<div class="vide">Aucune dépense enregistrée.</div>';
+    : '<div class="vide">Aucune dépense sur cette période.</div>';
 
   const tri = [...L].sort((a, b) => String(b.jour).localeCompare(String(a.jour)) || String(b.creeLe).localeCompare(String(a.creeLe)));
   let liste = "", dernier = "";
@@ -83,13 +79,13 @@ export function vueDepenses(c) {
       <button class="eic" data-a="edel" data-id="${c.esc(d.id)}">${ico("trash", 16)}</button></div>`;
   });
 
-  return `<div class="etop"><h1>Dépenses</h1><button class="btn ebtn" data-a="eadd">${ico("plus")}Ajouter</button></div>
+  return `${entete}
   <div class="esum">
-    <div class="card"><small>Aujourd'hui</small><b>${c.fmt(tj)}</b></div>
-    <div class="card"><small>7 jours</small><b>${c.fmt(t7)}</b></div>
-    <div class="card"><small>30 jours</small><b>${c.fmt(t30)}</b></div>
+    <div class="card"><small>Total</small><b>${c.fmt(total)}</b></div>
+    <div class="card"><small>Dépenses</small><b>${nb}</b></div>
+    <div class="card"><small>Moyenne / jour</small><b>${c.fmt(moy)}</b></div>
   </div>
-  <div class="card"><div class="hd"><h3>Répartition par catégorie</h3><small>30 jours</small></div>${catH}</div>
+  <div class="card"><div class="hd"><h3>Répartition par catégorie</h3></div>${catH}</div>
   ${liste ? `<h3>Historique</h3>${liste}` : ""}`;
 }
 
@@ -109,7 +105,7 @@ export function initDepenses(c) {
       <label>Montant</label><input id="ef-m" type="number" inputmode="decimal" min="0" step="any" value="${d ? d.montant : ""}">
       <label>Catégorie</label><select id="ef-c">${CATS.map(k => `<option ${k === cat ? "selected" : ""}>${c.esc(k)}</option>`).join("")}</select>
       <label>Description (facultatif)</label><input id="ef-n" maxlength="80" value="${c.esc(d ? (d.description || "") : "")}">
-      <label>Date</label><input id="ef-d" type="date" min="${c.jour(-29)}" max="${c.jour(0)}" value="${d ? d.jour : c.jour(0)}">
+      <label>Date</label><input id="ef-d" type="date" min="${c.jour(-730)}" max="${c.jour(0)}" value="${d ? d.jour : c.jour(0)}">
       <button class="btn" id="ef-ok" data-a="esave">Enregistrer</button>
       <button class="btn" style="background:var(--line);box-shadow:none" data-a="eclose">Annuler</button>`;
     c.$("sheet").classList.remove("hide");
@@ -117,14 +113,14 @@ export function initDepenses(c) {
 
   return {
     eadd: () => formulaire(null),
-    eedit: d => { const x = c.depenses.find(i => i.id === d.id); if (x) formulaire(x); },
+    eedit: d => { const x = depensesP().find(i => i.id === d.id); if (x) formulaire(x); },
     eclose: fermer,
     edel: async d => {
-      const x = c.depenses.find(i => i.id === d.id);
+      const x = depensesP().find(i => i.id === d.id);
       if (!x) return;
       if (confirm("Supprimer cette dépense de " + c.fmt(x.montant) + " ?")) {
         await deleteDoc(doc(c.db, "boutiques", c.auth.currentUser.uid, "depenses", d.id));
-        toast("Dépense supprimée");
+        notify("Dépense supprimée.", "ok");
       }
     },
     esave: async () => {
@@ -136,7 +132,7 @@ export function initDepenses(c) {
       if (isNaN(montant) || montant <= 0) { alert("Entre un montant supérieur à 0."); return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(jr)) { alert("Date invalide."); return; }
       if (jr > c.jour(0)) { alert("La date ne peut pas être dans le futur."); return; }
-      if (jr < c.jour(-29)) { alert("La date est trop ancienne : 30 jours maximum."); return; }
+      if (jr < c.jour(-730)) { alert("La date est trop ancienne : 2 ans maximum."); return; }
 
       const data = { montant, categorie, description, jour: jr };
       const col = collection(c.db, "boutiques", c.auth.currentUser.uid, "depenses");
@@ -146,7 +142,9 @@ export function initDepenses(c) {
         if (editId) await updateDoc(doc(col, editId), data);
         else await addDoc(col, { ...data, creeLe: new Date().toISOString() });
         fermer();
-        toast("Dépense enregistrée : " + c.fmt(montant));
+        const pr = periode();
+        if (jr < pr.from || jr > pr.to) notify("Dépense enregistrée au " + jr.slice(8) + "/" + jr.slice(5, 7) + " (hors de la période affichée).", "ok");
+        else notify("Dépense enregistrée : " + c.fmt(montant), "ok");
       } catch (e) {
         alert("Enregistrement impossible : " + (e.code || e.message));
       } finally {
