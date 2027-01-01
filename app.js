@@ -1,3 +1,4 @@
+
 import "./ui.js?v=1";
 import { ask } from "./ui.js?v=1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -18,7 +19,7 @@ import { vueBilan, initBilan } from "./bilan.js?v=2";
 import { vueEquipe, initEquipe } from "./equipe.js?v=1";
 import { vueEnLigne, initEnLigne, planifierSynchro } from "./enligne.js?v=1";
 import { vueCommandes, initCommandes } from "./commandes.js?v=1";
-import { initPeriode, arreterPeriode, assurerPeriode, barrePeriode, periode, ventesP, depensesP, commandesP, fusion } from "./periode.js?v=1";
+import { initPeriode, arreterPeriode, assurerPeriode, barrePeriode, periode, ventesP, commandesP, fusion } from "./periode.js?v=1";
 
 window.__boutikpro = true;
 
@@ -136,6 +137,7 @@ const A = {
     $("sheet").classList.remove("hide");
   },
   out: () => { $("sheet").classList.add("hide"); return signOut(auth); },
+  reessayer: () => { if (auth.currentUser) return ouvrirSession(auth.currentUser); },
   saveparams: async () => {
     if (E.role !== "proprio") return;
     const n = $("sn").value.trim();
@@ -169,6 +171,58 @@ document.addEventListener("click", async e => {
   catch (err) { alert(msgErr(err.code || err.message)); }
 });
 
+/* ---------- Session : on ne déconnecte jamais à cause d'un problème de réseau ---------- */
+const cleSession = uid => "bp_session_" + uid;
+
+async function chercherSession(user) {
+  const m = await getDoc(doc(db, "utilisateurs", user.uid));
+  if (m.exists() && m.data().boutiqueId !== user.uid) {
+    const bid = m.data().boutiqueId;
+    const f = await getDoc(doc(db, "boutiques", bid, "equipe", user.uid));
+    if (!f.exists() || f.data().actif !== true) return { retire: true };
+    return { bid, role: f.data().role === "gerant" ? "gerant" : "caissier", moi: f.data().nom || "" };
+  }
+  return { bid: user.uid, role: "proprio", moi: "" };
+}
+
+function afficherEchec(e) {
+  $("auth").classList.add("hide");
+  $("app").classList.remove("hide");
+  $("v").innerHTML = `<div class="card vide"><p>Connexion au serveur impossible.<br>${esc(msgErr(e && e.code))}</p>
+    <button class="btn" data-a="reessayer">Réessayer</button>
+    <button class="btn" style="background:var(--line);box-shadow:none" data-a="out">Se déconnecter</button></div>`;
+}
+
+async function ouvrirSession(user) {
+  let s = null, derniere = null;
+  for (let i = 0; i < 3 && !s; i++) {
+    try { s = await chercherSession(user); }
+    catch (e) { derniere = e; await new Promise(r => setTimeout(r, 1200)); }
+  }
+  if (s && s.retire) {
+    try { localStorage.removeItem(cleSession(user.uid)); } catch (e) {}
+    alert("Ton accès à cette boutique a été retiré. Contacte le propriétaire.");
+    await signOut(auth);
+    return;
+  }
+  if (s) {
+    try { localStorage.setItem(cleSession(user.uid), JSON.stringify(s)); } catch (e) {}
+  } else {
+    let cache = null;
+    try { cache = JSON.parse(localStorage.getItem(cleSession(user.uid)) || "null"); } catch (e) {}
+    if (cache && cache.bid) s = cache;
+    else { afficherEchec(derniere); return; }
+  }
+  document.body.classList.remove("r-proprio", "r-gerant", "r-caissier");
+  E.boutiqueId = s.bid; E.role = s.role; E.moi = s.moi || "";
+  document.body.classList.add("r-" + E.role);
+  buildNav();
+  $("auth").classList.add("hide"); $("app").classList.remove("hide");
+  E.page = defaut();
+  demarrer(db, E.boutiqueId, E.role, render, () => planifierSynchro(ctx));
+  render();
+}
+
 onAuthStateChanged(auth, async user => {
   if (!user) {
     arreter();
@@ -177,30 +231,5 @@ onAuthStateChanged(auth, async user => {
     $("app").classList.add("hide"); $("auth").classList.remove("hide");
     return;
   }
-  try {
-    const m = await getDoc(doc(db, "utilisateurs", user.uid));
-    if (m.exists() && m.data().boutiqueId !== user.uid) {
-      const bid = m.data().boutiqueId;
-      const f = await getDoc(doc(db, "boutiques", bid, "equipe", user.uid));
-      if (!f.exists() || f.data().actif !== true) {
-        alert("Ton accès à cette boutique a été retiré. Contacte le propriétaire.");
-        await signOut(auth);
-        return;
-      }
-      E.boutiqueId = bid; E.role = f.data().role === "gerant" ? "gerant" : "caissier"; E.moi = f.data().nom || "";
-    } else {
-      E.boutiqueId = user.uid; E.role = "proprio"; E.moi = "";
-    }
-  } catch (e) {
-    alert(msgErr(e.code));
-    await signOut(auth);
-    return;
-  }
-  document.body.classList.remove("r-proprio", "r-gerant", "r-caissier");
-  document.body.classList.add("r-" + E.role);
-  buildNav();
-  $("auth").classList.add("hide"); $("app").classList.remove("hide");
-  E.page = defaut();
-  demarrer(db, E.boutiqueId, E.role, render, () => planifierSynchro(ctx));
-  render();
+  await ouvrirSession(user);
 });
