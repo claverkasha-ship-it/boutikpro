@@ -1,4 +1,3 @@
-
 import "./ui.js?v=1";
 import { ask } from "./ui.js?v=1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -136,7 +135,12 @@ const A = {
       `<button class="ni" data-a="out"><span>${ic("logout", 20)}</span>Déconnexion</button>`;
     $("sheet").classList.remove("hide");
   },
-  out: () => { $("sheet").classList.add("hide"); return signOut(auth); },
+  out: () => {
+    $("sheet").classList.add("hide");
+    const u = auth.currentUser;
+    if (u) effacerCache(u.uid);
+    return signOut(auth);
+  },
   reessayer: () => { if (auth.currentUser) return ouvrirSession(auth.currentUser); },
   saveparams: async () => {
     if (E.role !== "proprio") return;
@@ -171,8 +175,22 @@ document.addEventListener("click", async e => {
   catch (err) { alert(msgErr(err.code || err.message)); }
 });
 
-/* ---------- Session : on ne déconnecte jamais à cause d'un problème de réseau ---------- */
+/* ---------- Session : ouverture immédiate, vérification en arrière-plan ---------- */
 const cleSession = uid => "bp_session_" + uid;
+const lireCache = uid => {
+  try { const c = JSON.parse(localStorage.getItem(cleSession(uid)) || "null"); return c && c.bid ? c : null; }
+  catch (e) { return null; }
+};
+const sauverCache = (uid, s) => {
+  try { localStorage.setItem(cleSession(uid), JSON.stringify({ bid: s.bid, role: s.role, moi: s.moi || "" })); } catch (e) {}
+};
+function effacerCache(uid) {
+  try { localStorage.removeItem(cleSession(uid)); } catch (e) {}
+}
+function cacherSplash() {
+  const s = $("splash");
+  if (s) s.remove();
+}
 
 async function chercherSession(user) {
   const m = await getDoc(doc(db, "utilisateurs", user.uid));
@@ -185,7 +203,18 @@ async function chercherSession(user) {
   return { bid: user.uid, role: "proprio", moi: "" };
 }
 
+/* Trois essais : un problème de réseau ne doit jamais déconnecter l'utilisateur */
+async function avecEssais(user) {
+  let erreur = null;
+  for (let i = 0; i < 3; i++) {
+    try { return { s: await chercherSession(user) }; }
+    catch (e) { erreur = e; await new Promise(r => setTimeout(r, 1200)); }
+  }
+  return { erreur };
+}
+
 function afficherEchec(e) {
+  cacherSplash();
   $("auth").classList.add("hide");
   $("app").classList.remove("hide");
   $("v").innerHTML = `<div class="card vide"><p>Connexion au serveur impossible.<br>${esc(msgErr(e && e.code))}</p>
@@ -193,34 +222,40 @@ function afficherEchec(e) {
     <button class="btn" style="background:var(--line);box-shadow:none" data-a="out">Se déconnecter</button></div>`;
 }
 
-async function ouvrirSession(user) {
-  let s = null, derniere = null;
-  for (let i = 0; i < 3 && !s; i++) {
-    try { s = await chercherSession(user); }
-    catch (e) { derniere = e; await new Promise(r => setTimeout(r, 1200)); }
-  }
-  if (s && s.retire) {
-    try { localStorage.removeItem(cleSession(user.uid)); } catch (e) {}
-    alert("Ton accès à cette boutique a été retiré. Contacte le propriétaire.");
-    await signOut(auth);
-    return;
-  }
-  if (s) {
-    try { localStorage.setItem(cleSession(user.uid), JSON.stringify(s)); } catch (e) {}
-  } else {
-    let cache = null;
-    try { cache = JSON.parse(localStorage.getItem(cleSession(user.uid)) || "null"); } catch (e) {}
-    if (cache && cache.bid) s = cache;
-    else { afficherEchec(derniere); return; }
-  }
+function ouvrir(s) {
   document.body.classList.remove("r-proprio", "r-gerant", "r-caissier");
   E.boutiqueId = s.bid; E.role = s.role; E.moi = s.moi || "";
   document.body.classList.add("r-" + E.role);
   buildNav();
+  cacherSplash();
   $("auth").classList.add("hide"); $("app").classList.remove("hide");
   E.page = defaut();
   demarrer(db, E.boutiqueId, E.role, render, () => planifierSynchro(ctx));
   render();
+}
+
+async function retirer(user) {
+  effacerCache(user.uid);
+  alert("Ton accès à cette boutique a été retiré. Contacte le propriétaire.");
+  await signOut(auth);
+}
+
+async function ouvrirSession(user) {
+  const cache = lireCache(user.uid);
+  if (cache) {
+    ouvrir(cache);
+    const r = await avecEssais(user);
+    if (!r.s) return;
+    if (r.s.retire) { await retirer(user); return; }
+    sauverCache(user.uid, r.s);
+    if (r.s.bid !== cache.bid || r.s.role !== cache.role || (r.s.moi || "") !== (cache.moi || "")) ouvrir(r.s);
+    return;
+  }
+  const r = await avecEssais(user);
+  if (!r.s) { afficherEchec(r.erreur); return; }
+  if (r.s.retire) { await retirer(user); return; }
+  sauverCache(user.uid, r.s);
+  ouvrir(r.s);
 }
 
 onAuthStateChanged(auth, async user => {
@@ -228,6 +263,7 @@ onAuthStateChanged(auth, async user => {
     arreter();
     arreterPeriode();
     document.body.classList.remove("r-proprio", "r-gerant", "r-caissier");
+    cacherSplash();
     $("app").classList.add("hide"); $("auth").classList.remove("hide");
     return;
   }
